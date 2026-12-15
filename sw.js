@@ -1,5 +1,5 @@
 /* Tao Po service worker: makes the app installable and opens instantly; always tries the network first so updates show up. */
-const CACHE="taopo-v1";
+const CACHE="taopo-v2";
 self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(["./","index.html","config.js","tp-sync.js","manifest.webmanifest","icon-192.png"])).catch(()=>{}))});
 self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",e=>{
