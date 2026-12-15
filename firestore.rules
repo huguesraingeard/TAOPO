@@ -5,7 +5,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isAdmin() {
       return signedIn() && request.auth.token.email != null
-        && request.auth.token.email.lower() in ['ADMIN_EMAIL'];
+        && request.auth.token.email.lower() in ['hugues.raingeard@gmail.com'];
     }
     function small() { return request.resource.data.size() < 60; }
 

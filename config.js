@@ -9,4 +9,4 @@ window.TAOPO_FIREBASE = {
   messagingSenderId: "224772714480",
   appId: "1:224772714480:web:05f61495310146e859b735"
 };
-window.TAOPO_ADMINS = ["ADMIN_EMAIL"];
+window.TAOPO_ADMINS = ["hugues.raingeard@gmail.com"];
