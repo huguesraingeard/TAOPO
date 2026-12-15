@@ -1,0 +1,46 @@
+rules_version = '2';
+// Tao Po test-version security rules. Paste in Firebase → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email != null
+        && request.auth.token.email.lower() in ['ADMIN_EMAIL'];
+    }
+    function small() { return request.resource.data.size() < 60; }
+
+    // Catalogue and business settings: everyone reads, only admin edits
+    match /services/{id}  { allow read: if true; allow write: if isAdmin(); }
+    match /cats/{id}      { allow read: if true; allow write: if isAdmin(); }
+    match /team/{id}      { allow read: if true; allow write: if isAdmin(); }
+    match /meta/{id}      { allow read: if true; allow write: if isAdmin(); }
+
+    // Admin only
+    match /team_private/{id} { allow read, write: if isAdmin(); }
+    match /partners/{id}     { allow read, write: if isAdmin(); }
+
+    // Customers create and see their own bookings and payments
+    match /bookings/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (signedIn() && small()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.id == id
+        && request.resource.data.status in ['new', 'assigned']);
+      allow update, delete: if isAdmin();
+    }
+    match /payments/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (signedIn() && small()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.id == id
+        && request.resource.data.status == 'unpaid');
+      allow update, delete: if isAdmin();
+    }
+
+    // Helper / partner applications: anyone can apply, only admin reads
+    match /applicants/{id} {
+      allow create: if request.resource.data.id == id && request.resource.data.status == 'submitted' && small();
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
