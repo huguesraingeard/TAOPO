@@ -1,4 +1,4 @@
-/* Tao Po 2.0 settings — the only file you ever need to edit. */
+/* Tao Po 3.0 settings. The only file you ever need to edit. The admin email must match firestore.rules. */
 window.TAOPO_CONFIG = {
   live: true,
   firebase: {
@@ -11,6 +11,7 @@ window.TAOPO_CONFIG = {
   },
   admins: ["hugues.raingeard@gmail.com"], // must match the email in firestore.rules
   supportEmail: "", // add a support inbox here when you have one
+  rushFee: 1000, // keep equal to the value in firestore.rules
   currency: "PHP",
   timezone: "Asia/Manila"
 };
