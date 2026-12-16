@@ -24,7 +24,7 @@ const gname=g=>{const v=D.grp[g]||[g,g];return t(v[0],v[1])};
 let data={services:[],bookings:[],providers:[],applications:[],profiles:[],tips:[],tipsIn:[],payouts:[],settings:[],jobs:[],myProv:[],messages:[]},demo=read('taopo.demo3',null);
 if(!LIVE&&!demo){demo={services:D.svc.map(s=>({...s,active:true})),bookings:[],providers:[],applications:[]}}
 if(!LIVE)data=demo;
-let user=LIVE?null:{uid:'demo',email:'demo@example.com',emailVerified:true},admin=false,ready=!LIVE,db=null,auth=null,unsubs=[],loaded={},connected=false,bootError='',dataError='',busy=false;
+let user=LIVE?null:{uid:'demo',email:'demo@example.com',emailVerified:true},admin=false,ready=!LIVE,db=null,auth=null,unsubs=[],loaded={},connected=false,bootError='',dataError='',busy=false,linkDone=false;
 let route=['home'],draft=null,hk='individual',search='',tab='overview',filt={status:'active',q:''},refreshT,toastT;
 const fallback=()=>LIVE&&!bootError&&!data.services.some(s=>s.active);
 const catalog=()=>fallback()?D.svc.map(s=>({...s,active:true})):data.services;
@@ -74,7 +74,7 @@ async function boot(){
     for(const p of ['app','auth','firestore'])await loadScript(`https://www.gstatic.com/firebasejs/10.14.1/firebase-${p}-compat.js`);
     firebase.initializeApp(C.firebase);auth=firebase.auth();db=firebase.firestore();
     auth.onAuthStateChanged(async u=>{
-      ready=false;unsubs.forEach(f=>f());unsubs=[];user=u;admin=false;loaded={};data={services:[],bookings:[],providers:[],applications:[],profiles:[],tips:[],tipsIn:[],payouts:[],settings:[],jobs:[],myProv:[],messages:[]};dataError='';
+      ready=false;unsubs.forEach(f=>f());unsubs=[];user=u;admin=false;loaded={};linkDone=false;data={services:[],bookings:[],providers:[],applications:[],profiles:[],tips:[],tipsIn:[],payouts:[],settings:[],jobs:[],myProv:[],messages:[]};dataError='';
       try{
         if(u){const tk=await u.getIdTokenResult();if(auth.currentUser?.uid!==u.uid)return;admin=u.emailVerified===true&&(tk.claims.taopoAdmin===true||isAdminEmail(u))}
         ready=true;connected=true;
@@ -178,7 +178,7 @@ function bookings(){
 function helperPage(){
   if(data.myProv[0])return helperDash(data.myProv[0]);
   const mine=data.applications.find(a=>a.uid===user?.uid);
-  if(mine)return`<div class="wrap page narrow"><h1>${t('Your application','Ang application mo')}</h1><div class="panel"><div class="bhead"><div><b>${e(mine.name)}</b><small>${mine.kind==='business'?t('Partner business','Partner business'):t('Individual helper','Individual helper')}</small></div>${badge(mine.status)}</div><p>${mine.status==='approved'?t('You are approved. Our team will contact you on the number you gave to start your first jobs.','Aprubado ka na. Tatawagan ka ng team namin para sa unang trabaho mo.'):mine.status==='rejected'?t('We could not approve this application right now.','Hindi namin ma-aprubahan ang application na ito sa ngayon.'):t('We are reviewing it. Expect a call or message within a few days to check your documents.','Sinusuri namin ito. Asahan ang tawag o mensahe sa loob ng ilang araw para sa dokumento.')}</p>${mine.reviewNote?`<div class="note">${e(mine.reviewNote)}</div>`:''}</div></div>${footer()}`;
+  if(mine)return`<div class="wrap page narrow"><h1>${t('Your application','Ang application mo')}</h1><div class="panel"><div class="bhead"><div><b>${e(mine.name)}</b><small>${mine.kind==='business'?t('Partner business','Partner business'):t('Individual helper','Individual helper')}</small></div>${badge(mine.status)}</div><p>${mine.status==='approved'?t('You are approved. We are setting up your helper dashboard. Close and reopen the app in a few minutes. If it still does not appear, contact our team.','Aprubado ka na. Inaayos pa namin ang helper dashboard mo. Isara at buksan ulit ang app pagkalipas ng ilang minuto. Kung wala pa rin, kontakin ang team.'):mine.status==='rejected'?t('We could not approve this application right now.','Hindi namin ma-aprubahan ang application na ito sa ngayon.'):t('We are reviewing it. Expect a call or message within a few days to check your documents.','Sinusuri namin ito. Asahan ang tawag o mensahe sa loob ng ilang araw para sa dokumento.')}</p>${mine.status==='approved'?`<div class="btnrow tight"><button class="btn sm" data-act="hcontact" data-id="">${t('Contact admin','Kontakin ang admin')}</button></div>`:''}${mine.reviewNote?`<div class="note">${e(mine.reviewNote)}</div>`:''}</div></div>${footer()}`;
   const kind=hk;
   return`<div class="wrap page narrow"><h1>${t('Earn with Tao Po','Kumita sa Tao Po')}</h1><p class="lede">${t('Join as a helper or register a service business. You choose your areas and days. Our team verifies every applicant before the first job.','Sumali bilang helper o mag-register ng negosyo. Ikaw ang pipili ng lugar at araw. Sinusuri ng team namin ang bawat aplikante bago ang unang trabaho.')}</p><div class="when2"><button class="wbtn ${kind==='individual'?'on':''}" data-act="hk" data-v="individual">${I('user')}<b>${t('Individual helper','Individual helper')}</b><small>${t('Work on your own','Magtrabaho nang mag-isa')}</small></button><button class="wbtn ${kind==='business'?'on':''}" data-act="hk" data-v="business">${I('users')}<b>${t('Partner business','Partner business')}</b><small>${t('Send a team','Magpadala ng team')}</small></button></div>
   <form class="panel formgrid" data-form="apply" data-kind="${kind}"><div class="photobox"><div class="pprev" id="pprev">${I('user')}</div><div><b>${kind==='business'?t('Logo or team photo','Logo o litrato ng team'):t('Your photo','Iyong litrato')}</b><small>${t('Clear face photo, good light, no sunglasses. Customers see it when you are assigned.','Malinaw na litrato ng mukha, maliwanag, walang sunglasses. Makikita ito ng customer kapag na-assign ka.')}</small><label class="pbtn" for="photoIn">${t('Take or choose photo','Kumuha o pumili ng litrato')}</label><input type="file" id="photoIn" accept="image/*" capture="user" hidden><input type="hidden" name="photo" id="photoVal"></div></div>${field(kind==='business'?t('Contact person','Contact person'):t('Full name','Buong pangalan'),'name',ui.contact.name||'','text','required maxlength="100"')}${field(t('Mobile number','Mobile number'),'phone',ui.contact.phone||'','tel','required minlength="7" maxlength="24" inputmode="tel"')}
@@ -369,6 +369,16 @@ async function saveHProfile(f){if(busy)return;const fd=new FormData(f),d=Object.
   if(!areas.length||!days.length)return ferr(t('Pick at least one area and day.','Pumili ng kahit isang lugar at araw.'));if(+d.to<=+d.from)return ferr(t('The end time must be after the start time.','Dapat mas huli ang end time kaysa start time.'));
   const patch={phone:d.phone.trim(),areas,days,from:+d.from,to:+d.to,rush:!!d.rush,payout:d.payout,payoutAcct:(d.payoutAcct||'').trim()};if(d.photo)patch.photo=d.photo;
   busy=true;try{if(LIVE)await coll('providers').doc(p.id).update(patch);Object.assign(p,patch);toast(t('Profile saved','Na-save ang profile'));render()}catch(err){ferr(safeError(err))}finally{busy=false}}
+
+async function syncLinks(){
+  if(linkDone||!LIVE||!admin||!loaded.providers||!loaded.applications)return;linkDone=true;let n=0;
+  try{for(const a of data.applications.filter(x=>x.status==='approved')){
+    if(data.providers.some(p=>p.uid===a.uid))continue;const nm=a.kind==='business'?a.bizName:a.name;
+    const old=data.providers.find(x=>!x.uid&&x.phone===a.phone)||data.providers.find(x=>!x.uid&&x.name===nm);
+    if(old)await put('providers',{...old,uid:a.uid,payout:old.payout||a.payout||'',photo:old.photo||a.photo||''});
+    else await put('providers',{id:'P'+uid().slice(0,8),name:nm,phone:a.phone,skills:a.skills,areas:a.areas,days:a.days,from:a.from,to:a.to,rush:!!a.rush,kind:a.kind,photo:a.photo||'',uid:a.uid,payout:a.payout||'',payoutAcct:'',active:true,verified:true});
+    n++}}catch(err){dataError=safeError(err)}
+  if(n)toast(`${n} ${t('helper accounts linked','helper accounts na-link')}`)}
 /* ---------- actions ---------- */
 function authDialog(next=''){show(t('Welcome to Tao Po','Maligayang pagdating sa Tao Po'),`<form class="formgrid" data-form="auth" data-next="${e(next)}"><p>${t('Sign in to book, track jobs and apply as a helper.','Mag-sign in para mag-book, subaybayan ang trabaho, at mag-apply bilang helper.')}</p>${field(t('Email','Email'),'email','','email','required autocomplete="email"')}${field(t('Password','Password'),'password','','password','required minlength="6" autocomplete="current-password"')}<div id="ferr" class="note err" hidden></div><button class="btn block" name="mode" value="signin">${t('Sign in','Mag-sign in')}</button><button class="btn light block" name="mode" value="signup">${t('Create account','Gumawa ng account')}</button><button class="linkbtn" type="button" data-act="reset">${t('Forgot password?','Nakalimutan ang password?')}</button></form>`)}
 const ferrEl=()=>$('#dialog[open] #ferr')||$('#main #ferr');
@@ -426,6 +436,7 @@ function terms(){show(t('Cancellation and payment','Kanselasyon at bayad'),`<ul 
 function help(){show(t('Help','Tulong'),`<p>${t('Questions about a booking? Quote your reference number.','May tanong sa booking? Ibigay ang reference number.')}</p>${C.supportEmail?`<a class="btn block" href="mailto:${e(C.supportEmail)}">${t('Email support','Mag-email sa support')}</a>`:`<div class="note">${t('Support contact has not been set up yet.','Wala pang naka-set up na support contact.')}</div>`}<p class="hint">${t('Never share a password, OTP or card details with anyone.','Huwag ibigay ang password, OTP o card details kaninuman.')}</p>`)}
 /* ---------- router ---------- */
 function render(){
+  if(admin)syncLinks();
   header();const [r,a]=route;let h='';
   if(LIVE&&user&&ready&&!loaded.myProv&&!bootError){$('#main').innerHTML=`<div class="wrap page"><p class="hint">${t('Connecting…','Kumokonekta…')}</p></div>`;return}
   if(helperMode())h=helperDash(data.myProv[0]);else if(r==='home')h=home();else if(r==='services')h=services();else if(r==='cat')h=services(a);else if(r==='svc')h=detail(a);else if(r==='book'){h=a==='details'?bookDetails():a==='pay'?bookPay():bookWhen()}else if(r==='done')h=bookDone(a);else if(r==='bookings')h=bookings();else if(r==='helper')h=helperPage();else if(r==='account')h=account();else if(r==='admin')h=adminPage();else h=home();
