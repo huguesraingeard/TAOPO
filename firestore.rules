@@ -35,7 +35,8 @@ service cloud.firestore {
 
       // ---- helpers (providers): staff only
       function helperEdit(o, d) {
-        return d.diff(o).affectedKeys().hasOnly(['phone','photo','days','from','to','areas','rush','payout','payoutAcct','off','offHrs'])
+        return d.diff(o).affectedKeys().hasOnly(['name','phone','photo','days','from','to','areas','rush','payout','payoutAcct','off','offHrs'])
+          && str(d.name,100) && d.name.size() >= 2
           && d.get('off',[]) is list && d.get('off',[]).size() <= 150
           && d.get('offHrs',[]) is list && d.get('offHrs',[]).size() <= 150
           && str(d.phone,24) && d.phone.size() >= 7 && str(d.get('photo',''),60000)
