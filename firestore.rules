@@ -76,6 +76,31 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // ---- chats: customer <-> helper (per booking) and user <-> Tao Po (per user). Append-only, so admin can always review.
+      function bkOf(bid) { return get(/databases/$(database)/documents/taopo_v3/app/bookings/$(bid)).data; }
+      function chatBase(d, id) {
+        return d.keys().hasOnly(['id','thread','bookingId','uid','providerUid','side','name','text','createdAt'])
+          && d.id == id && str(d.text,1000) && d.text.size() > 0 && str(d.name,100)
+          && d.createdAt is number && d.side in ['customer','helper','admin']
+          && str(d.thread,100) && str(d.bookingId,64) && str(d.uid,64) && str(d.providerUid,64);
+      }
+      match /chats/{id} {
+        allow read: if admin() || (signedIn() && (resource.data.uid == request.auth.uid || resource.data.providerUid == request.auth.uid));
+        allow create: if signedIn() && chatBase(request.resource.data, id) && (
+          (request.resource.data.side == 'customer' && request.resource.data.uid == request.auth.uid && (
+            (request.resource.data.thread == 'support:' + request.auth.uid && request.resource.data.bookingId == '' && request.resource.data.providerUid == '')
+            || (request.resource.data.bookingId != '' && request.resource.data.thread == 'booking:' + request.resource.data.bookingId
+                && bkOf(request.resource.data.bookingId).uid == request.auth.uid
+                && bkOf(request.resource.data.bookingId).providerUid == request.resource.data.providerUid
+                && request.resource.data.providerUid != '')))
+          || (request.resource.data.side == 'helper' && request.resource.data.providerUid == request.auth.uid
+              && request.resource.data.bookingId != '' && request.resource.data.thread == 'booking:' + request.resource.data.bookingId
+              && bkOf(request.resource.data.bookingId).providerUid == request.auth.uid
+              && bkOf(request.resource.data.bookingId).uid == request.resource.data.uid)
+          || (request.resource.data.side == 'admin' && admin()));
+        allow update, delete: if false;
+      }
+
       // ---- profiles: each customer edits their own details
       match /profiles/{id} {
         allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
