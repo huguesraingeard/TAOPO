@@ -35,8 +35,9 @@ service cloud.firestore {
 
       // ---- helpers (providers): staff only
       function helperEdit(o, d) {
-        return d.diff(o).affectedKeys().hasOnly(['phone','photo','days','from','to','areas','rush','payout','payoutAcct','off'])
+        return d.diff(o).affectedKeys().hasOnly(['phone','photo','days','from','to','areas','rush','payout','payoutAcct','off','offHrs'])
           && d.get('off',[]) is list && d.get('off',[]).size() <= 150
+          && d.get('offHrs',[]) is list && d.get('offHrs',[]).size() <= 150
           && str(d.phone,24) && d.phone.size() >= 7 && str(d.get('photo',''),60000)
           && d.areas is list && d.areas.size() >= 1 && d.areas.size() <= 11 && d.days is list && d.days.size() >= 1 && d.days.size() <= 7
           && hour(d.from) && hour(d.to) && d.to > d.from && d.rush is bool
@@ -62,8 +63,9 @@ service cloud.firestore {
           && request.resource.data.rush is bool
           && str(request.resource.data.get('photo',''),60000) && str(request.resource.data.get('payout',''),20) && str(request.resource.data.get('payoutAcct',''),40);
         allow create, update: if admin()
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','uid','payout','payoutAcct','active','verified','off','blocked','blockNote','removed'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','uid','payout','payoutAcct','active','verified','off','offHrs','blocked','blockNote','removed'])
           && (!('off' in request.resource.data) || (request.resource.data.off is list && request.resource.data.off.size() <= 150))
+          && (!('offHrs' in request.resource.data) || (request.resource.data.offHrs is list && request.resource.data.offHrs.size() <= 150))
           && (!('blocked' in request.resource.data) || request.resource.data.blocked is bool)
           && (!('removed' in request.resource.data) || request.resource.data.removed is bool)
           && (!('blockNote' in request.resource.data) || str(request.resource.data.blockNote,200))
