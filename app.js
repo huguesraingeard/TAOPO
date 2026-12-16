@@ -6,7 +6,7 @@ const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 const RUSH_FEE=Number(C.rushFee)||1000, OPEN=8, LAST=18, TZ=C.timezone||'Asia/Manila', PATH=C.dataPath||'taopo_v3';
 const ICON={chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>',home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',check:'<path d="m5 12 5 5 9-10"/>',close:'<path d="M6 6l12 12M18 6 6 18"/>',pin:'<path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',heart:'<path d="M20.8 4.6a5 5 0 0 0-7.1 0L12 6.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 20.5l8.8-8.8a5 5 0 0 0 0-7.1z"/>',shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',back:'<path d="m15 5-7 7 7 7"/>',briefcase:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c.5-3.5 3-5 7-5s6.5 1.5 7 5M17 4.5a3.5 3.5 0 0 1 0 7M22 20c-.3-2.5-1.7-4-4-4.6"/>',star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'};
 const I=n=>`<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]||ICON.check}</svg>`;
-const VERSION='3.17.0',BUILD='16 Dec 2026';
+const VERSION='3.17.1',BUILD='16 Dec 2026';
 const money=v=>'₱'+Math.round(Number(v)||0).toLocaleString('en-PH');
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 function manila(d=new Date()){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).map(x=>[x.type,x.value]));return{date:`${p.year}-${p.month}-${p.day}`,hour:+p.hour,min:+p.minute}}
@@ -278,12 +278,12 @@ async function acceptKa(id){const m=data.kaE.find(x=>x.id===id);if(!m||busy)retu
   if(!(p.name||c.name)||!(p.phone||c.phone)||!(p.address||c.address)){toast(t('Add your name, phone and address in Profile first.','Idagdag muna ang pangalan, phone at address mo sa Profile.'));filt.at='profile';render();return}
   busy=true;try{const patch={status:'linked',linkedUid:user.uid,name:p.name||c.name,phone:p.phone||c.phone,address:p.address||c.address,landmark:p.landmark||c.landmark||'',area:p.area||ui.area};if(LIVE)await coll('kaanak').doc(id).update(patch);Object.assign(m,patch);if(!data.kaL.some(x=>x.id===id))data.kaL.push(m);toast(t('You are linked.','Naka-link ka na.'));render()}catch(err){toast(safeError(err))}finally{busy=false}}
 async function delKa(id){if(busy)return;busy=true;try{if(LIVE)await coll('kaanak').doc(id).delete();['kaU','kaE','kaL'].forEach(k=>{data[k]=data[k].filter(x=>x.id!==id)});closeD();render()}catch(err){toast(safeError(err))}finally{busy=false}}
-function acctTabs(){const at=filt.at||'profile',un=unreadAll(),td=data.bookings.filter(b=>b.uid===user?.uid&&b.status==='completed'&&(canTip(b)||canRate(b))).length,upc=data.bookings.filter(b=>b.uid===user?.uid&&['requested','confirmed','in_progress'].includes(b.status)).length,inv=inviteIn().length;
+function acctTabs(){const at=filt.at||'up',un=unreadAll(),td=data.bookings.filter(b=>b.uid===user?.uid&&b.status==='completed'&&(canTip(b)||canRate(b))).length,upc=data.bookings.filter(b=>b.uid===user?.uid&&['requested','confirmed','in_progress'].includes(b.status)).length,inv=inviteIn().length;
   const T=[['profile',t('Profile','Profile')],['up',t('Upcoming','Paparating'),upc],['past',t('Past','Nakaraan'),td],['cal',t('Calendar','Kalendaryo')],['ka','Kapamilya',inv]];
   return`<div class="tabs wraptabs">${T.map(x=>`<button class="${at===x[0]?'on':''}" data-act="at" data-id="${x[0]}">${x[1]}${x[2]?` <i>${x[2]}</i>`:''}</button>`).join('')}</div>`}
 function account(){
   if(LIVE&&!user)return`<div class="wrap page narrow">${empty(t('Welcome to Tao Po','Maligayang pagdating sa Tao Po'),t('Sign in to book, track jobs and apply as a helper.','Mag-sign in para mag-book, subaybayan ang trabaho, at mag-apply bilang helper.'),`<button class="btn" data-act="signin">${t('Sign in or create account','Mag-sign in o gumawa ng account')}</button>`)}</div>`;
-  const sv=ui.saved.map(svc).filter(Boolean),at=filt.at||'profile';
+  const sv=ui.saved.map(svc).filter(Boolean),at=filt.at||'up';
   const head=`<div class="panel"><div class="bhead"><div><b>${e(user?.email||t('Preview mode','Preview mode'))}</b><small>${admin?t('Operations access','Operations access'):t('Customer','Customer')}</small></div></div><div class="btnrow tight">${LIVE?`<button class="btn sm light" data-act="signout">${t('Sign out','Mag-sign out')}</button>`:''}${admin?`<a class="btn sm" href="#admin">${t('Open console','Buksan ang console')}</a>`:''}<a class="btn sm ${data.myProv[0]?'':'light'}" href="#helper" data-act="view" data-id="helper">${data.myProv[0]?'‹ '+t('Back to helper dashboard','Bumalik sa helper dashboard'):t('Earn with Tao Po','Kumita sa Tao Po')}</a></div></div>`;
   const prof=`${LIVE?profilePanel():''}<div class="btnrow tight" style="margin-top:12px"><button class="btn sm light" data-act="bt-go" data-id="chat">${I('chat')} ${t('My chats','Mga chat ko')}${unreadAll()?` <i class="cnt">${unreadAll()}</i>`:''}</button></div><h3 class="gh">${t('Saved services','Naka-save na serbisyo')}</h3>${sv.length?`<div class="list">${sv.map(svcRow).join('')}</div>`:`<p class="hint">${t('Tap the heart on any service to save it.','I-tap ang puso sa serbisyo para i-save.')}</p>`}<div class="btnrow tight" style="margin-top:20px"><button class="btn sm light" data-act="help">${t('Help','Tulong')}</button><button class="btn sm light" data-act="terms">${t('Cancellation & payment','Kanselasyon at bayad')}</button></div>`;
   const body=at==='up'?acctBookingList('up'):at==='past'?acctBookingList('past'):at==='cal'?acctCalendar():at==='ka'?kaanakTab():prof;
@@ -698,7 +698,8 @@ function render(){
   document.body.dataset.route=helperMode()?'helper':r;
 }
 function readRoute(){const h=location.hash.slice(1)||'home';route=h.split('/');if(!['home','services','cat','svc','book','done','bookings','helper','account','admin','kapamilya'].includes(route[0]))route=['home']}
-window.addEventListener('hashchange',()=>{closeD();readRoute();render();window.scrollTo(0,0)});
+let keepAt=false;
+window.addEventListener('hashchange',()=>{closeD();readRoute();if(route[0]==='account'&&!keepAt)filt.at='up';keepAt=false;render();window.scrollTo(0,0)});
 /* ---------- events ---------- */
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id,v=b.dataset.v;
@@ -745,7 +746,7 @@ document.addEventListener('click',async ev=>{
     case 'jobdecline':show(t('Decline this job','Tanggihan ang trabaho'),`<form class="formgrid" data-form="decline" data-id="${e(id)}"><p class="hint">${t('Tell us why so we can find another helper quickly.','Sabihin kung bakit para makahanap kami agad ng ibang helper.')}</p><label class="field"><span>${t('Reason','Dahilan')}</span><textarea name="note" rows="3" maxlength="200" required></textarea></label><div id="ferr" class="note err" hidden></div><button class="btn block">${t('Decline job','Tanggihan')}</button></form>`);break;
     case 'hcontact':contactDialog(id);break;
     case 'claim':claimProvider(true);break;
-    case 'tokaanak':if(LIVE&&!user)authDialog();else{filt.at='ka';go('account')}break;
+    case 'tokaanak':if(LIVE&&!user)authDialog();else{filt.at='ka';keepAt=location.hash!=='#account';go('account')}break;
     case 'chat':chatOpen(id);break;
     case 'newcpn':show(t('New coupon','Bagong coupon'),couponForm(),true);break;
     case 'editcpn':{const c=data.coupons.find(x=>x.id===id);if(c)show(c.id,couponForm(c),true);break}
