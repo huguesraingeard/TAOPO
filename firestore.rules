@@ -43,7 +43,7 @@ service cloud.firestore {
           && str(d.get('payoutAcct',''),40);
       }
       match /providers/{id} {
-        allow read: if admin() || (signedIn() && resource.data.get('uid','') == request.auth.uid);
+        allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
         allow update: if signedIn() && resource.data.get('uid','') == request.auth.uid && helperEdit(resource.data, request.resource.data);
         allow create, update: if admin()
           && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','uid','payout','payoutAcct','active','verified'])
@@ -63,7 +63,7 @@ service cloud.firestore {
 
       // ---- profiles: each customer edits their own details
       match /profiles/{id} {
-        allow read: if admin() || (signedIn() && id == request.auth.uid);
+        allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
         allow create, update: if signedIn() && id == request.auth.uid
           && request.resource.data.keys().hasOnly(['id','uid','name','phone','address','landmark','area','updatedAt'])
           && request.resource.data.id == id && request.resource.data.uid == request.auth.uid
@@ -221,7 +221,7 @@ service cloud.firestore {
           && d.rating is int && d.rating >= 1 && d.rating <= 5 && str(d.review,300);
       }
       match /bookings/{id} {
-        allow read: if admin() || (signedIn() && (resource.data.uid == request.auth.uid || resource.data.get('providerUid','') == request.auth.uid));
+        allow read: if admin() || (signedIn() && (resource.data.uid == request.auth.uid || resource.data.providerUid == request.auth.uid));
         allow create: if signedIn() && validCreate(request.resource.data, id);
         allow update: if (admin() && staffUpdate(resource.data, request.resource.data))
                       || (signedIn() && (customerCancel(resource.data, request.resource.data) || customerRate(resource.data, request.resource.data) || helperRespond(resource.data, request.resource.data)));
