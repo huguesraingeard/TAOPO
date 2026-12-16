@@ -110,3 +110,5 @@ html,body{overflow-x:hidden}.barin{min-width:0}.brand{flex:none}.areabtn{flex:0 
 .cmsg.mine{align-self:flex-end;background:var(--primary,#2f6bff);color:#fff;border-color:transparent}.cmsg.mine small{color:#dbe5ff}
 .chatform{display:flex;gap:8px}.chatform input{flex:1;min-width:0;padding:11px 12px;border:1px solid #cfd8ec;border-radius:12px;font:inherit}
 .tabs i,.cnt{font-style:normal;background:#e5484d;color:#fff;border-radius:10px;padding:0 6px;font-size:.72rem;margin-left:4px}
+
+.btn.go{background:#10a35a;color:#fff}.btn.stop{background:#e5484d;color:#fff}.backdash{margin:6px 0 12px}

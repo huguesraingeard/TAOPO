@@ -298,6 +298,15 @@ service cloud.firestore {
           && d.diff(o).affectedKeys().hasOnly(['helperResp','helperNote'])
           && o.status in ['requested','confirmed'] && d.helperResp in ['accepted','declined'] && str(d.helperNote,200);
       }
+      // helper check-in (confirmed -> in_progress) and check-out (in_progress -> completed), with server-checked timestamps
+      function helperCheck(o, d) {
+        return o.get('providerUid','') != '' && o.get('providerUid','') == request.auth.uid && o.get('helperResp','') == 'accepted'
+          && d.diff(o).affectedKeys().hasOnly(['status','updatedAt','history','checkInAt','checkOutAt'])
+          && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
+          && d.history == o.history.concat([{'status':d.status,'at':d.updatedAt}])
+          && ((o.status == 'confirmed' && d.status == 'in_progress' && d.checkInAt == d.updatedAt)
+              || (o.status == 'in_progress' && d.status == 'completed' && o.get('checkInAt',0) > 0 && d.checkOutAt == d.updatedAt && d.checkOutAt >= o.checkInAt));
+      }
       function customerCancel(o, d) {
         return o.uid == request.auth.uid && d.diff(o).affectedKeys().hasOnly(['status','updatedAt','history'])
           && o.status in ['requested','confirmed'] && d.status == 'cancelled'
@@ -313,7 +322,7 @@ service cloud.firestore {
         allow read: if admin() || (signedIn() && (resource.data.uid == request.auth.uid || resource.data.providerUid == request.auth.uid));
         allow create: if signedIn() && validCreate(request.resource.data, id);
         allow update: if (admin() && staffUpdate(resource.data, request.resource.data))
-                      || (signedIn() && (customerCancel(resource.data, request.resource.data) || customerRate(resource.data, request.resource.data) || helperRespond(resource.data, request.resource.data)));
+                      || (signedIn() && (customerCancel(resource.data, request.resource.data) || customerRate(resource.data, request.resource.data) || helperRespond(resource.data, request.resource.data) || helperCheck(resource.data, request.resource.data)));
         allow delete: if false;
       }
     }
