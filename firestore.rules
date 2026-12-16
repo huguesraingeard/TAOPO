@@ -76,6 +76,52 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // ---- kaanak: each user's family and friends circle (profiles they manage, or linked Tao Po accounts that accepted)
+      function kaKeys(d) { return d.keys().hasOnly(['id','uid','ownerName','name','relation','phone','address','landmark','area','notes','status','linkEmail','linkedUid','createdAt']); }
+      function kaText(d) {
+        return str(d.name,100) && d.name.size() > 0 && str(d.ownerName,100) && str(d.relation,30) && str(d.phone,24) && str(d.address,250)
+          && str(d.landmark,100) && str(d.area,40) && str(d.notes,300) && str(d.linkEmail,120) && str(d.linkedUid,64);
+      }
+      function myEmail() { return request.auth.token.email is string ? request.auth.token.email.lower() : ''; }
+      match /kaanak/{id} {
+        allow read: if admin() || (signedIn() && (resource.data.uid == request.auth.uid || resource.data.linkedUid == request.auth.uid
+                      || resource.data.linkEmail == request.auth.token.email.lower()));
+        allow create: if signedIn() && kaKeys(request.resource.data) && kaText(request.resource.data) && request.resource.data.id == id
+          && request.resource.data.uid == request.auth.uid && request.resource.data.linkedUid == '' && nowOk(request.resource.data.createdAt)
+          && ((request.resource.data.status == 'managed' && request.resource.data.linkEmail == '')
+              || (request.resource.data.status == 'invited' && request.resource.data.linkEmail.size() > 4 && request.resource.data.linkEmail != myEmail()));
+        // the owner edits their own entry (a linked person's name, phone and address only change when that person accepts)
+        allow update: if signedIn() && resource.data.uid == request.auth.uid && kaKeys(request.resource.data) && kaText(request.resource.data)
+          && (resource.data.status == 'managed'
+              ? request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','relation','phone','address','landmark','area','notes'])
+              : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['relation','notes']));
+        // the invited person accepts and shares their own details
+        allow update: if signedIn() && kaKeys(request.resource.data) && kaText(request.resource.data)
+          && resource.data.status == 'invited' && resource.data.linkEmail == myEmail()
+          && request.resource.data.status == 'linked' && request.resource.data.linkedUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','linkedUid','name','phone','address','landmark','area']);
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || resource.data.linkedUid == request.auth.uid
+                      || (resource.data.status == 'invited' && resource.data.linkEmail == myEmail()));
+      }
+
+      // ---- feedback: rating + survey, once per completed booking, within 48h. Internal: only the author and admin can read it.
+      function fbOk(d, id) {
+        let b = get(/databases/$(database)/documents/taopo_v3/app/bookings/$(id)).data;
+        return d.keys().hasOnly(['id','bookingId','uid','providerId','providerUid','providerName','serviceName','rating','review','onTime','quality','manner','again','createdAt'])
+          && d.id == id && d.bookingId == id && d.uid == request.auth.uid && b.uid == request.auth.uid
+          && b.status == 'completed' && b.providerId != '' && d.providerId == b.providerId
+          && d.providerUid == b.get('providerUid','') && str(d.providerName,100) && str(d.serviceName,100)
+          && request.time.toMillis() <= b.history[b.history.size() - 1].at + 172800000
+          && d.rating is int && d.rating >= 1 && d.rating <= 5 && str(d.review,300)
+          && d.onTime in ['yes','late','no'] && d.quality is int && d.quality >= 1 && d.quality <= 5
+          && d.manner is int && d.manner >= 1 && d.manner <= 5 && d.again in ['yes','maybe','no'] && nowOk(d.createdAt);
+      }
+      match /feedback/{id} {
+        allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow create: if signedIn() && fbOk(request.resource.data, id);
+        allow update, delete: if false;
+      }
+
       // ---- chats: customer <-> helper (per booking) and user <-> Tao Po (per user). Append-only, so admin can always review.
       function bkOf(bid) { return get(/databases/$(database)/documents/taopo_v3/app/bookings/$(bid)).data; }
       function chatBase(d, id) {
@@ -136,6 +182,7 @@ service cloud.firestore {
           && d.id == id && d.bookingId == id && d.uid == request.auth.uid && b.uid == request.auth.uid
           && b.status == 'completed' && b.providerId != '' && d.providerId == b.providerId
           && d.providerUid == b.get('providerUid','') && str(d.providerName,100)
+          && request.time.toMillis() <= b.history[b.history.size() - 1].at + 86400000
           && d.amount is int && d.amount >= 20 && d.amount <= 5000 && str(d.note,200) && nowOk(d.createdAt);
       }
 
@@ -192,8 +239,10 @@ service cloud.firestore {
       // ---- bookings
       function validCreate(d, id) {
         let s = serviceDoc(d.serviceId);
-        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history'])
+        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember'])
           && d.id == id && d.uid == request.auth.uid
+          && str(d.get('forMember',''),64)
+          && (d.get('forMember','') == '' || get(/databases/$(database)/documents/taopo_v3/app/kaanak/$(d.forMember)).data.uid == request.auth.uid)
           && s.active == true && d.serviceName == s.name && d.cat == s.cat && d.unit == s.unit
           && d.qty is int && d.qty >= 1 && d.qty <= 10 && d.helpers is int && d.helpers >= 1 && d.helpers <= 4
           && (s.unit == 'hour' || d.helpers == 1) && (s.unit == 'hour' ? d.qty >= 2 : true) && (s.unit != 'visit' || d.qty == 1)
