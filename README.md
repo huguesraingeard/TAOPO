@@ -10,6 +10,6 @@ Home-services booking app for the Philippines. Plain HTML, CSS and JavaScript. N
 ## Go live checklist
 1. Firebase: Authentication, Email/Password on. Add your site domain to Authorized domains. Firestore created.
 2. Firestore, Rules: paste `firestore.rules`, Publish. Admin email in the rules must match `config.js`.
-3. Open `/#admin`, sign in with the admin email, confirm the email link, then Services, Import 74 services.
+3. Open `/#admin`, sign in with the admin email, confirm the email link, then Services, Publish catalogue (74 services with options).
 
 Data lives under `taopo_v3/app/` in Firestore. Rush fee is `1000` in both `config.js` and `firestore.rules`.
