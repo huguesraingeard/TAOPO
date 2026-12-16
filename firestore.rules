@@ -350,8 +350,13 @@ service cloud.firestore {
       function provOk(o) { return get(/databases/$(database)/documents/taopo_v3/app/providers/$(o.providerId)).data.get('blocked',false) == false; }
       function helperRespond(o, d) {
         return o.get('providerUid','') != '' && o.get('providerUid','') == request.auth.uid && provOk(o)
-          && d.diff(o).affectedKeys().hasOnly(['helperResp','helperNote'])
-          && o.status in ['requested','confirmed'] && d.helperResp in ['accepted','declined'] && str(d.helperNote,200);
+          && o.status in ['requested','confirmed'] && d.helperResp in ['accepted','declined'] && str(d.helperNote,200)
+          && ( d.diff(o).affectedKeys().hasOnly(['helperResp','helperNote'])
+            || ( d.diff(o).affectedKeys().hasOnly(['helperResp','helperNote','status','updatedAt','history'])
+                 && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
+                 && d.history == o.history.concat([{'status':d.status,'at':d.updatedAt}])
+                 && ((o.status == 'requested' && d.status == 'confirmed' && d.helperResp == 'accepted')
+                     || (o.status == 'confirmed' && d.status == 'requested' && d.helperResp == 'declined')) ) );
       }
       // helper check-in (confirmed -> in_progress) and check-out (in_progress -> completed), with server-checked timestamps
       function helperCheck(o, d) {
