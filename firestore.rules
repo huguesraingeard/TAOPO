@@ -35,7 +35,8 @@ service cloud.firestore {
 
       // ---- helpers (providers): staff only
       function helperEdit(o, d) {
-        return d.diff(o).affectedKeys().hasOnly(['phone','photo','days','from','to','areas','rush','payout','payoutAcct'])
+        return d.diff(o).affectedKeys().hasOnly(['phone','photo','days','from','to','areas','rush','payout','payoutAcct','off'])
+          && d.get('off',[]) is list && d.get('off',[]).size() <= 150
           && str(d.phone,24) && d.phone.size() >= 7 && str(d.get('photo',''),60000)
           && d.areas is list && d.areas.size() >= 1 && d.areas.size() <= 11 && d.days is list && d.days.size() >= 1 && d.days.size() <= 7
           && hour(d.from) && hour(d.to) && d.to > d.from && d.rush is bool
@@ -61,7 +62,11 @@ service cloud.firestore {
           && request.resource.data.rush is bool
           && str(request.resource.data.get('photo',''),60000) && str(request.resource.data.get('payout',''),20) && str(request.resource.data.get('payoutAcct',''),40);
         allow create, update: if admin()
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','uid','payout','payoutAcct','active','verified'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','uid','payout','payoutAcct','active','verified','off','blocked','blockNote','removed'])
+          && (!('off' in request.resource.data) || (request.resource.data.off is list && request.resource.data.off.size() <= 150))
+          && (!('blocked' in request.resource.data) || request.resource.data.blocked is bool)
+          && (!('removed' in request.resource.data) || request.resource.data.removed is bool)
+          && (!('blockNote' in request.resource.data) || str(request.resource.data.blockNote,200))
           && (!('photo' in request.resource.data) || str(request.resource.data.photo,60000))
           && (!('uid' in request.resource.data) || str(request.resource.data.uid,64))
           && (!('payout' in request.resource.data) || str(request.resource.data.payout,20))
@@ -338,14 +343,16 @@ service cloud.firestore {
           && validPayment(o, d) && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
           && (d.status == o.status ? d.history == o.history : d.history == o.history.concat([{'status':d.status,'at':d.updatedAt}]));
       }
+      // a blocked or removed helper cannot act on jobs
+      function provOk(o) { return get(/databases/$(database)/documents/taopo_v3/app/providers/$(o.providerId)).data.get('blocked',false) == false; }
       function helperRespond(o, d) {
-        return o.get('providerUid','') != '' && o.get('providerUid','') == request.auth.uid
+        return o.get('providerUid','') != '' && o.get('providerUid','') == request.auth.uid && provOk(o)
           && d.diff(o).affectedKeys().hasOnly(['helperResp','helperNote'])
           && o.status in ['requested','confirmed'] && d.helperResp in ['accepted','declined'] && str(d.helperNote,200);
       }
       // helper check-in (confirmed -> in_progress) and check-out (in_progress -> completed), with server-checked timestamps
       function helperCheck(o, d) {
-        return o.get('providerUid','') != '' && o.get('providerUid','') == request.auth.uid && o.get('helperResp','') == 'accepted'
+        return o.get('providerUid','') != '' && o.get('providerUid','') == request.auth.uid && provOk(o) && o.get('helperResp','') == 'accepted'
           && d.diff(o).affectedKeys().hasOnly(['status','updatedAt','history','checkInAt','checkOutAt'])
           && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
           && d.history == o.history.concat([{'status':d.status,'at':d.updatedAt}])

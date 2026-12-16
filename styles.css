@@ -127,3 +127,7 @@ html,body{overflow-x:hidden}.barin{min-width:0}.brand{flex:none}.areabtn{flex:0 
 .katab{float:right;width:84px;height:84px;margin:0 0 6px 10px;object-fit:contain}
 @media(min-width:760px){.kapromo .kart{width:200px;height:200px}.kaban{grid-template-columns:1fr 1fr;align-items:center}.kaban>div{padding:24px}.kaban h2{font-size:1.3rem}}
 .kapromo .kart{width:132px;height:132px}
+
+.cday.off{background:repeating-linear-gradient(135deg,#f1f3f9 0 6px,#e4e9f4 6px 12px);color:var(--mut)}.cday .coff{font-size:.6rem;font-weight:700;color:var(--err)}
+.offchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.offchip{display:inline-flex;align-items:center;gap:6px;background:var(--errbg);color:var(--err);border-radius:999px;padding:5px 6px 5px 12px;font-weight:600;font-size:.88rem}.offchip button{border:0;background:#fff;color:var(--err);border-radius:50%;width:22px;height:22px;line-height:1;cursor:pointer}
+.ctl{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
