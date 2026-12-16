@@ -35,10 +35,11 @@ service cloud.firestore {
 
       // ---- helpers (providers): staff only
       match /providers/{id} {
-        allow read: if admin();
+        allow read: if admin() || (signedIn() && resource.data.get('uid','') == request.auth.uid);
         allow create, update: if admin()
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','active','verified'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','uid','active','verified'])
           && (!('photo' in request.resource.data) || str(request.resource.data.photo,60000))
+          && (!('uid' in request.resource.data) || str(request.resource.data.uid,64))
           && request.resource.data.id == id && str(request.resource.data.name,100) && str(request.resource.data.phone,24)
           && request.resource.data.skills is list && request.resource.data.skills.size() <= 14
           && request.resource.data.areas is list && request.resource.data.areas.size() <= 11
@@ -47,6 +48,56 @@ service cloud.firestore {
           && request.resource.data.rush is bool && request.resource.data.kind in ['staff','individual','business']
           && request.resource.data.active is bool && request.resource.data.verified is bool;
         allow delete: if false;
+      }
+
+      // ---- profiles: each customer edits their own details
+      match /profiles/{id} {
+        allow read: if admin() || (signedIn() && id == request.auth.uid);
+        allow create, update: if signedIn() && id == request.auth.uid
+          && request.resource.data.keys().hasOnly(['id','uid','name','phone','address','landmark','area','updatedAt'])
+          && request.resource.data.id == id && request.resource.data.uid == request.auth.uid
+          && str(request.resource.data.name,100) && str(request.resource.data.phone,24) && str(request.resource.data.address,250)
+          && str(request.resource.data.landmark,100) && request.resource.data.area in areas()
+          && request.resource.data.updatedAt is int;
+        allow delete: if false;
+      }
+
+      // ---- settings: staff share and payout day
+      match /settings/{id} {
+        allow read: if signedIn();
+        allow create, update: if admin() && id == 'main'
+          && request.resource.data.keys().hasOnly(['id','cut','payoutDay','updatedAt'])
+          && request.resource.data.cut is int && request.resource.data.cut >= 0 && request.resource.data.cut <= 100
+          && request.resource.data.payoutDay in days() && request.resource.data.updatedAt is int;
+        allow delete: if false;
+      }
+
+      // ---- tips: one per completed booking, created by that customer
+      match /tips/{id} {
+        allow read: if admin() || (signedIn() && (resource.data.uid == request.auth.uid || resource.data.providerUid == request.auth.uid));
+        allow create: if signedIn() && tipOk(request.resource.data, id);
+        allow update, delete: if false;
+      }
+      function tipOk(d, id) {
+        let b = get(/databases/$(database)/documents/taopo_v3/app/bookings/$(id)).data;
+        return d.keys().hasOnly(['id','bookingId','uid','providerId','providerUid','providerName','amount','note','createdAt'])
+          && d.id == id && d.bookingId == id && d.uid == request.auth.uid && b.uid == request.auth.uid
+          && b.status == 'completed' && b.providerId != '' && d.providerId == b.providerId
+          && d.providerUid == b.get('providerUid','') && str(d.providerName,100)
+          && d.amount is int && d.amount >= 20 && d.amount <= 5000 && str(d.note,200) && nowOk(d.createdAt);
+      }
+
+      // ---- payouts: staff record them, helpers read their own
+      match /payouts/{id} {
+        allow read: if admin() || (signedIn() && resource.data.providerUid == request.auth.uid);
+        allow create: if admin()
+          && request.resource.data.keys().hasOnly(['id','providerId','providerUid','providerName','bookingIds','tipIds','jobs','amount','tips','cut','paidAt','note'])
+          && request.resource.data.id == id && str(request.resource.data.providerId,64) && str(request.resource.data.providerUid,64) && str(request.resource.data.providerName,100)
+          && request.resource.data.bookingIds is list && request.resource.data.bookingIds.size() <= 200
+          && request.resource.data.tipIds is list && request.resource.data.tipIds.size() <= 200
+          && request.resource.data.jobs is int && request.resource.data.amount is int && request.resource.data.amount > 0 && request.resource.data.amount <= 10000000
+          && request.resource.data.tips is int && request.resource.data.cut is int && str(request.resource.data.note,200) && nowOk(request.resource.data.paidAt);
+        allow update, delete: if false;
       }
 
       // ---- helper and partner applications: one per account, staff review
@@ -76,7 +127,7 @@ service cloud.firestore {
       // ---- bookings
       function validCreate(d, id) {
         let s = serviceDoc(d.serviceId);
-        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','status','paymentStatus','paidAmount','providerId','providerName','finalAmount','rating','review','createdAt','updatedAt','history'])
+        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','status','paymentStatus','paidAmount','providerId','providerUid','providerName','finalAmount','rating','review','createdAt','updatedAt','history'])
           && d.id == id && d.uid == request.auth.uid
           && s.active == true && d.serviceName == s.name && d.cat == s.cat && d.unit == s.unit
           && d.qty is int && d.qty >= 1 && d.qty <= 10 && d.helpers is int && d.helpers >= 1 && d.helpers <= 4
@@ -91,7 +142,7 @@ service cloud.firestore {
           && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100) && str(d.notes,400)
           && d.method in ['Cash','GCash','Maya','Bank transfer']
           && d.status == 'requested' && d.paymentStatus == 'unpaid' && d.paidAmount == 0
-          && d.providerId == '' && d.providerName == '' && d.finalAmount == null && d.rating == null && d.review == ''
+          && d.providerId == '' && d.providerUid == '' && d.providerName == '' && d.finalAmount == null && d.rating == null && d.review == ''
           && nowOk(d.createdAt) && d.updatedAt == d.createdAt && d.history == [{'status':'requested','at':d.createdAt}];
       }
       function validTransition(old, next) {
@@ -103,6 +154,9 @@ service cloud.firestore {
         let p = get(/databases/$(database)/documents/taopo_v3/app/providers/$(id)).data;
         return p.active == true && p.verified == true;
       }
+      function providerUidOf(id) {
+        return get(/databases/$(database)/documents/taopo_v3/app/providers/$(id)).data.get('uid','');
+      }
       function validPayment(o, d) {
         return d.paymentStatus in ['unpaid','paid','refunded'] && amount(d.paidAmount)
           && ((d.paymentStatus == 'unpaid' && d.paidAmount == 0) || (d.paymentStatus != 'unpaid' && d.finalAmount == d.paidAmount && d.paidAmount > 0))
@@ -111,9 +165,13 @@ service cloud.firestore {
           && (o.paymentStatus != 'refunded' || (d.paymentStatus == 'refunded' && d.paidAmount == o.paidAmount));
       }
       function staffUpdate(o, d) {
-        return d.diff(o).affectedKeys().hasOnly(['status','providerId','providerName','finalAmount','paymentStatus','paidAmount','updatedAt','history'])
+        return d.diff(o).affectedKeys().hasOnly(['status','providerId','providerUid','providerName','finalAmount','paymentStatus','paidAmount','updatedAt','history','date','time','area','address','landmark','name','phone'])
+          && (!d.diff(o).affectedKeys().hasAny(['date','time','area','address','landmark','name','phone']) || (o.status in ['requested','confirmed','in_progress']
+              && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && (o.rush ? d.time in ['rush','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'] : d.time in ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'])
+              && d.area in areas() && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7 && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100)))
           && validTransition(o.status, d.status) && str(d.providerId,100) && str(d.providerName,100)
           && (d.providerId == '' || d.providerId == o.providerId || providerOK(d.providerId))
+          && d.get('providerUid','') == (d.providerId == '' ? '' : providerUidOf(d.providerId))
           && (d.finalAmount == null || amount(d.finalAmount))
           && (!(d.status in ['confirmed','in_progress','completed']) || (d.providerId != '' && d.finalAmount != null))
           && validPayment(o, d) && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
@@ -131,7 +189,7 @@ service cloud.firestore {
           && d.rating is int && d.rating >= 1 && d.rating <= 5 && str(d.review,300);
       }
       match /bookings/{id} {
-        allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow read: if admin() || (signedIn() && (resource.data.uid == request.auth.uid || resource.data.get('providerUid','') == request.auth.uid));
         allow create: if signedIn() && validCreate(request.resource.data, id);
         allow update: if (admin() && staffUpdate(resource.data, request.resource.data))
                       || (signedIn() && (customerCancel(resource.data, request.resource.data) || customerRate(resource.data, request.resource.data)));

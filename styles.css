@@ -95,3 +95,6 @@ html,body{overflow-x:hidden}.barin{min-width:0}.brand{flex:none}.areabtn{flex:0 
 .red{color:#C2343A;font-weight:600}
 .fbar{margin:8px 0}.fl{display:flex;justify-content:space-between;gap:8px;font-size:.92rem}.ft{height:8px;background:var(--tint);border-radius:99px;overflow:hidden;margin:4px 0}.ft i{display:block;height:100%;background:var(--blue);border-radius:99px}.fbar small{color:var(--mut)}
 .panel.fin{margin:14px 0}.field.inl{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.field.inl input{width:90px}
+
+.hhead{display:flex;gap:14px;align-items:center;margin-bottom:14px}.hhead h1{margin:0;font-size:1.5rem}.hhead small{color:var(--mut)}.av.big{width:64px;height:64px;margin:0;font-size:1.5rem}
+.bigno{font-size:2.2rem;font-weight:800;color:var(--blue);margin:4px 0}.nextj{margin:10px 0 4px;color:var(--mut);font-size:.9rem}.arow small a{color:var(--blue2)}.rt small{display:block;color:var(--mut);font-size:.75rem;text-align:right}
