@@ -114,3 +114,9 @@ html,body{overflow-x:hidden}.barin{min-width:0}.brand{flex:none}.areabtn{flex:0 
 .btn.go{background:#10a35a;color:#fff}.btn.stop{background:#e5484d;color:#fff}.backdash{margin:6px 0 12px}
 
 .cpchip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#eaf7ef;border:1px dashed #10a35a;border-radius:12px;padding:10px 12px}.cpl{color:#0b7a43}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.chk{display:flex;gap:8px;align-items:center;padding:4px 0}details summary{cursor:pointer;font-weight:600;padding:8px 0}
+
+.kapromo{display:grid;grid-template-columns:1fr 112px;gap:8px;align-items:center;background:linear-gradient(135deg,#EEF3FF,#fff 70%);border:1px solid var(--line);border-radius:18px;padding:16px;color:var(--ink);text-decoration:none}.kapromo:hover{border-color:var(--blue)}.kap-t b{color:var(--blue2);font-weight:800}.kapromo h2{font-size:1.15rem;margin:2px 0 6px}.kapromo p{color:var(--mut);margin:0 0 8px;font-size:.92rem}.kap-go{font-weight:700;color:var(--blue2)}.kapromo .kart{width:112px;height:auto}
+.kahero{background:linear-gradient(165deg,#EEF3FF 0%,#fff 75%);border-bottom:1px solid var(--line);padding:24px 0 22px;text-align:center}.kahero h1{max-width:16ch;margin:0 auto 8px}.kahero .lede{max-width:46ch;margin:0 auto}.kahero .kart{width:min(260px,70%);height:auto;margin:14px auto 6px;display:block}.kacta{max-width:360px;margin:10px auto 0}
+.kauses{display:grid;gap:10px}.kauses>div{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px}.kauses span{font-size:1.6rem;display:block}.kauses p{color:var(--mut);margin:4px 0 0}
+@media(min-width:760px){.kauses{grid-template-columns:repeat(3,1fr)}.kapromo{grid-template-columns:1fr 200px;padding:22px 28px}.kapromo .kart{width:200px}.kapromo h2{font-size:1.4rem}.kahero{padding:48px 0 36px}}
+.tabs.wraptabs{flex-wrap:wrap;overflow:visible;gap:6px}.tabs.wraptabs button{padding:7px 12px}
