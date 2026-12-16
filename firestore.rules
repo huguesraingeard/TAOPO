@@ -37,7 +37,8 @@ service cloud.firestore {
       match /providers/{id} {
         allow read: if admin();
         allow create, update: if admin()
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','active','verified'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','active','verified'])
+          && (!('photo' in request.resource.data) || str(request.resource.data.photo,60000))
           && request.resource.data.id == id && str(request.resource.data.name,100) && str(request.resource.data.phone,24)
           && request.resource.data.skills is list && request.resource.data.skills.size() <= 14
           && request.resource.data.areas is list && request.resource.data.areas.size() <= 11
@@ -50,7 +51,7 @@ service cloud.firestore {
 
       // ---- helper and partner applications: one per account, staff review
       function appCreate(d, id) {
-        return d.keys().hasOnly(['id','uid','email','kind','name','phone','skills','areas','days','from','to','rush','payout','idType','exp','bizName','bizType','regNo','workers','status','reviewNote','createdAt'])
+        return d.keys().hasOnly(['id','uid','email','kind','name','phone','skills','areas','days','from','to','rush','payout','idType','exp','photo','bizName','bizType','regNo','workers','status','reviewNote','createdAt'])
           && d.id == id && id == request.auth.uid && d.uid == request.auth.uid
           && d.email == request.auth.token.email && d.kind in ['individual','business']
           && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7
@@ -61,7 +62,7 @@ service cloud.firestore {
           && d.payout in ['GCash','Maya','BDO','BPI','Metrobank','Landbank','UnionBank','Security Bank','Other bank']
           && str(d.idType,40) && str(d.exp,10) && str(d.bizName,100) && str(d.bizType,10) && str(d.regNo,40)
           && d.workers is int && d.workers >= 0 && d.workers <= 500
-          && d.status == 'new' && d.reviewNote == '' && nowOk(d.createdAt);
+          && str(d.photo,60000) && d.photo.matches('^data:image/jpeg;base64,.+') && d.status == 'new' && d.reviewNote == '' && nowOk(d.createdAt);
       }
       match /applications/{id} {
         allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
