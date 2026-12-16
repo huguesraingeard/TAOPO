@@ -184,9 +184,9 @@ function adminPage(){
   if(LIVE&&!user)return`<div class="wrap page narrow">${empty(t('Staff sign in','Staff sign in'),t('Sign in with your staff email.','Mag-sign in gamit ang staff email.'),`<button class="btn" data-act="signin">${t('Sign in','Mag-sign in')}</button>`)}</div>`;
   if(LIVE&&user&&isAdminEmail(user)&&!user.emailVerified)return verifyScreen();
   if(!admin)return`<div class="wrap page narrow">${empty(t('Authorised staff only','Para sa awtorisadong staff lang'),t('This account does not have operations access.','Walang operations access ang account na ito.'),`<a class="btn" href="#home">${t('Back to home','Bumalik sa home')}</a>`)}</div>`;
-  const tabs=[['overview',t('Overview','Overview'),'chart'],['requests',t('Requests','Requests'),'list'],['services',t('Services','Serbisyo'),'tag'],['helpers',t('Helpers','Helpers'),'users'],['apps',t('Applications','Applications'),'briefcase']];
+  const tabs=[['overview',t('Overview','Overview'),'chart'],['requests',t('Requests','Requests'),'list'],['calendar',t('Calendar','Calendar'),'cal'],['finance',t('Finance','Finance'),'chart'],['services',t('Services','Serbisyo'),'tag'],['helpers',t('Helpers','Helpers'),'users'],['apps',t('Applications','Applications'),'briefcase']];
   const newApps=data.applications.filter(a=>a.status==='new').length,newReq=data.bookings.filter(b=>b.status==='requested').length;
-  return`<div class="wrap page"><h1>${t('Operations','Operations')}</h1><div class="tabs scroll">${tabs.map(x=>`<button class="${tab===x[0]?'on':''}" data-act="tab" data-id="${x[0]}">${x[1]}${x[0]==='requests'&&newReq?` <i>${newReq}</i>`:''}${x[0]==='apps'&&newApps?` <i>${newApps}</i>`:''}</button>`).join('')}</div>${tab==='overview'?overview():tab==='requests'?requests():tab==='services'?servicesAdmin():tab==='helpers'?helpersAdmin():appsAdmin()}</div>`}
+  return`<div class="wrap page"><h1>${t('Operations','Operations')}</h1><div class="tabs scroll">${tabs.map(x=>`<button class="${tab===x[0]?'on':''}" data-act="tab" data-id="${x[0]}">${x[1]}${x[0]==='requests'&&newReq?` <i>${newReq}</i>`:''}${x[0]==='apps'&&newApps?` <i>${newApps}</i>`:''}</button>`).join('')}</div>${tab==='overview'?overview():tab==='requests'?requests():tab==='calendar'?calendarTab():tab==='finance'?financeTab():tab==='services'?servicesAdmin():tab==='helpers'?helpersAdmin():appsAdmin()}</div>`}
 function overview(){
   const b=data.bookings,n=manila().date,sum=a=>a.reduce((x,y)=>x+(y.paidAmount||0),0);
   const stat=(l,v,s='')=>`<div class="stat"><small>${l}</small><b>${v}</b><span>${s}</span></div>`;
@@ -215,7 +215,54 @@ function openApp(id){const a=data.applications.find(x=>x.id===id);if(!a)return;
   show(a.name,`${a.photo?`<img class="avbig" src="${e(a.photo)}" alt="">`:''}<div class="bhead"><div><b>${a.kind==='business'?e(a.bizName):e(a.name)}</b><small>${e(a.email)} · ${e(a.phone)}</small></div>${badge(a.status)}</div><dl class="rev"><dt>Type</dt><dd>${a.kind==='business'?`Partner business, ${e(D.bizTypes.find(x=>x[0]===a.bizType)?.[1]||a.bizType)}, reg ${e(a.regNo)}, ${a.workers} workers`:`Individual, ${e(a.idType)}, experience ${e(a.exp)}`}</dd><dt>Services</dt><dd>${a.skills.map(cname).join(', ')}</dd><dt>Areas</dt><dd>${a.areas.join(', ')}</dd><dt>Availability</dt><dd>${a.days.join(', ')} ${hourLabel(a.from)}–${hourLabel(a.to)}${a.rush?' · rush OK':''}</dd><dt>Payout</dt><dd>${e(a.payout)}</dd></dl><form class="formgrid" data-form="review" data-id="${e(a.id)}"><label class="field"><span>Note to applicant (optional)</span><textarea name="reviewNote" rows="2" maxlength="300">${e(a.reviewNote||'')}</textarea></label><div class="btnrow"><button class="btn" name="decision" value="approved">Approve and add as helper</button><button class="btn light" name="decision" value="rejected">Reject</button></div></form>`,true)}
 function verifyScreen(){return`<div class="wrap page narrow"><div class="panel"><h1>${t('Confirm your email','Kumpirmahin ang email')}</h1><p>${t('For safety, staff access needs a confirmed email. Send the link, open it, then come back here.','Para sa seguridad, kailangan ng kumpirmadong email para sa staff access. Ipadala ang link, buksan ito, saka bumalik dito.')}</p><div class="btnrow"><button class="btn" data-act="verify-send">${t('Send confirmation email','Ipadala ang confirmation email')}</button><button class="btn light" data-act="verify-done">${t("I've confirmed",'Nakumpirma ko na')}</button></div></div></div>`}
 function csvCell(v){let x=String(v??'');if(/^\s*[=+@\-\t\r]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'}
-function exportCSV(){if(LIVE&&!admin)return;const h=['ref','created','service','qty','helpers','rush','options','area','date','time','status','total','final','payment','payment_status','paid','helper','customer','phone'];const rows=data.bookings.map(b=>[b.id.slice(0,8),ymd(b.createdAt),b.serviceName,b.qty,b.helpers,b.rush?'yes':'',selLabels(b).join('; '),b.area,b.date,b.time,b.status,b.total,b.finalAmount,b.method,b.paymentStatus,b.paidAmount,b.providerName,b.name,b.phone]);const csv='﻿'+[h,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');const u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download=`taopo-bookings-${manila().date}.csv`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function exportCSV(list=data.bookings,tag='bookings'){if(LIVE&&!admin)return;const h=['ref','created','service','qty','helpers','rush','options','area','date','time','status','total','final','payment','payment_status','paid','helper','customer','phone'];const rows=list.map(b=>[b.id.slice(0,8),ymd(b.createdAt),b.serviceName,b.qty,b.helpers,b.rush?'yes':'',selLabels(b).join('; '),b.area,b.date,b.time,b.status,b.total,b.finalAmount,b.method,b.paymentStatus,b.paidAmount,b.providerName,b.name,b.phone]);const csv='﻿'+[h,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');const u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download=`taopo-${tag}-${manila().date}.csv`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+
+/* ---------- admin: calendar and finance ---------- */
+const bval=b=>b.finalAmount??b.total;
+const sumv=a=>a.reduce((x,y)=>x+(Number(bval(y))||0),0);
+function calendarTab(){
+  const today=manila().date,m=filt.cm||today.slice(0,7),[Y,M]=m.split('-').map(Number),first=`${m}-01`;
+  const lead=(new Date(first+'T12:00:00Z').getUTCDay()+6)%7,dim=new Date(Date.UTC(Y,M,0)).getUTCDate(),ch=filt.ch||'all';
+  const list=data.bookings.filter(b=>b.status!=='cancelled'&&(ch==='all'||(ch==='none'?!b.providerId:b.providerId===ch)));
+  const by={};list.forEach(b=>(by[b.date]=by[b.date]||[]).push(b));
+  const sel=filt.cd||(today.slice(0,7)===m?today:first);
+  const title=new Intl.DateTimeFormat(ui.lang==='fil'?'fil-PH':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(first+'T12:00:00Z'));
+  const monthJobs=Object.keys(by).filter(d=>d.startsWith(m)).flatMap(d=>by[d]),unassigned=monthJobs.filter(b=>!b.providerId&&b.status!=='completed').length;
+  let cells=Array.from({length:lead},()=>'<span class="cday blank"></span>').join('');
+  for(let d=1;d<=dim;d++){const iso=`${m}-${String(d).padStart(2,'0')}`,a=by[iso]||[],un=a.some(b=>!b.providerId&&b.status!=='completed'),rush=a.some(b=>b.rush);
+    cells+=`<button class="cday ${iso===sel?'sel':''} ${iso===today?'today':''}" data-act="calday" data-id="${iso}" aria-label="${iso}"><b>${d}</b>${a.length?`<span class="cn ${un?'warn':''}">${a.length}</span>`:''}${rush?'<i>⚡</i>':''}</button>`}
+  const day=(by[sel]||[]).slice().sort((a,c)=>(c.rush-a.rush)||String(a.time).localeCompare(String(c.time)));
+  const row=b=>`<button class="arow" data-act="open" data-id="${e(b.id)}"><div><b>${b.rush?'⚡ ':''}${e(timeLabel(b.time))} · ${e(b.serviceName)}</b><small>${e(b.name)} · ${e(b.area)} · ${b.providerName?e(b.providerName):`<span class="red">${t('Unassigned','Walang helper')}</span>`}</small></div><div class="rt">${badge(b.status)}<b>${money(bval(b))}</b></div></button>`;
+  return`<div class="toolbar cal"><button class="btn sm light" data-act="calnav" data-id="-1" aria-label="Previous">‹</button><b class="mt">${e(title)}</b><button class="btn sm light" data-act="calnav" data-id="1" aria-label="Next">›</button><button class="btn sm light" data-act="calnav" data-id="0">${t('Today','Ngayon')}</button></div>
+  <div class="toolbar"><select data-filter="ch" aria-label="Helper"><option value="all">${t('All helpers','Lahat ng helper')}</option><option value="none" ${ch==='none'?'selected':''}>${t('Unassigned only','Walang helper lang')}</option>${data.providers.filter(p=>p.active).map(p=>`<option value="${e(p.id)}" ${ch===p.id?'selected':''}>${e(p.name)}</option>`).join('')}</select></div>
+  <p class="hint">${monthJobs.length} ${t('jobs this month','trabaho ngayong buwan')}${unassigned?` · <span class="red">${unassigned} ${t('need a helper','kailangan ng helper')}</span>`:''}</p>
+  <div class="cgrid">${D.days.map(d=>`<small class="cdh">${d}</small>`).join('')}${cells}</div>
+  <h3 class="gh">${prettyDate(sel)} · ${day.length} ${t('jobs','trabaho')} · ${money(sumv(day))}</h3>${day.map(row).join('')||`<p class="hint">${t('Nothing scheduled.','Walang naka-schedule.')}</p>`}`}
+function finData(){
+  const n=manila().date,p=filt.fp||'month';let from='0000-00-00',to='9999-99-99';
+  if(p==='month'){from=n.slice(0,7)+'-01'}
+  else if(p==='last'){const d=new Date(n.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()-1);from=d.toISOString().slice(0,7)+'-01';to=n.slice(0,7)+'-00'}
+  else if(p==='d30'){from=addDays(n,-29);to=n}else if(p==='year'){from=n.slice(0,4)+'-01-01';to=n.slice(0,4)+'-12-99'}
+  if(p==='month')to=n.slice(0,7)+'-99';
+  return{p,from,to,all:data.bookings.filter(b=>b.date>=from&&b.date<=to)}}
+function financeTab(){
+  const f=finData(),all=f.all,live=all.filter(b=>b.status!=='cancelled'),done=all.filter(b=>b.status==='completed'),cut=Math.min(100,Math.max(0,+(filt.cut??ui.cut??20)||0));
+  const paid=all.filter(b=>b.paymentStatus==='paid'),pipe=live.filter(b=>['requested','confirmed','in_progress'].includes(b.status)),owed=done.filter(b=>b.paymentStatus==='unpaid');
+  const collected=paid.reduce((x,y)=>x+(y.paidAmount||0),0),refunded=all.filter(b=>b.paymentStatus==='refunded').reduce((x,y)=>x+(y.paidAmount||0),0);
+  const share=Math.round(sumv(done)*cut/100),stat=(l,v,s='')=>`<div class="stat"><small>${l}</small><b>${v}</b><span>${s}</span></div>`;
+  const groups=(rows,key,lab)=>{const m={};rows.forEach(b=>{const k=key(b);(m[k]=m[k]||{n:0,v:0,l:lab(b)});m[k].n++;m[k].v+=Number(bval(b))||0});return Object.values(m).sort((a,c)=>c.v-a.v)};
+  const bars=(rows,sub=()=>'')=>{const mx=Math.max(1,...rows.map(r=>r.v));return rows.map(r=>`<div class="fbar"><div class="fl"><span>${e(r.l)}</span><b>${money(r.v)}</b></div><div class="ft"><i style="width:${Math.max(3,Math.round(r.v/mx*100))}%"></i></div><small>${r.n} ${r.n===1?t('job','trabaho'):t('jobs','trabaho')}${r.l===t('Unassigned','Walang helper')?'':sub(r)}</small></div>`).join('')||`<p class="hint">${t('No data for this period.','Walang data sa panahong ito.')}</p>`};
+  const byDay=['month','last','d30'].includes(f.p),trend=groups(live,b=>byDay?b.date:b.date.slice(0,7),b=>byDay?b.date.slice(5):b.date.slice(0,7)).sort((a,c)=>a.l<c.l?-1:1);
+  const pay={};paid.forEach(b=>pay[b.method]=(pay[b.method]||0)+(b.paidAmount||0));
+  const periods=[['month',t('This month','Ngayong buwan')],['last',t('Last month','Nakaraang buwan')],['d30',t('Last 30 days','Huling 30 araw')],['year',t('This year','Ngayong taon')],['all',t('All time','Lahat')]];
+  return`<div class="toolbar"><select data-filter="fp" aria-label="Period">${periods.map(x=>`<option value="${x[0]}" ${f.p===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select><button class="btn sm light" data-act="fincsv">CSV</button></div>
+  <div class="stats">${stat(t('Booked value','Halaga ng booking'),money(sumv(live)),`${live.length} ${t('bookings','booking')}`)}${stat(t('Completed','Tapos'),money(sumv(done)),`${done.length} ${t('jobs','trabaho')}`)}${stat(t('Collected','Natanggap'),money(collected),`${paid.length} ${t('paid','bayad')}`)}${stat(t('To collect','Dapat kolektahin'),money(sumv(owed)),`${owed.length} ${t('unpaid jobs','di pa bayad')}`)}${stat(t('Pipeline','Nakabinbin'),money(sumv(pipe)),`${pipe.length} ${t('open','bukas')}`)}${stat(t('Rush fees','Rush fees'),money(live.reduce((x,y)=>x+(y.rushFee||0),0)),`${live.filter(b=>b.rush).length} rush`)}${stat(t('Cancelled','Kinansela'),all.filter(b=>b.status==='cancelled').length,`${money(sumv(all.filter(b=>b.status==='cancelled')))}`)}${stat(t('Refunded','Na-refund'),money(refunded),'')}</div>
+  <div class="panel fin"><h3>${t('Your share (estimate)','Parte mo (tantiya)')}</h3><label class="field inl"><span>${t('Tao Po share of completed jobs, %','Parte ng Tao Po sa tapos na trabaho, %')}</span><input type="number" min="0" max="100" step="1" data-filter="cut" value="${cut}"></label><div class="stats">${stat('Tao Po',money(share),`${cut}%`)}${stat(t('Helper payouts','Bayad sa helpers'),money(sumv(done)-share),`${100-cut}%`)}</div><p class="hint">${t('Based on completed jobs only. Set the real share you agree with helpers.','Base sa tapos na trabaho lang. Ilagay ang totoong hatian ninyo ng helpers.')}</p></div>
+  <h3 class="gh">${t('Trend','Takbo')}</h3>${bars(trend)}
+  <h3 class="gh">${t('By category','Ayon sa kategorya')}</h3>${bars(groups(live,b=>b.cat,b=>cname(b.cat)))}
+  <h3 class="gh">${t('By helper','Ayon sa helper')}</h3>${bars(groups(live,b=>b.providerId||'-',b=>b.providerName||t('Unassigned','Walang helper')),r=>` · ${t('payout','bayad')} ~${money(Math.round(r.v*(100-cut)/100))}`)}
+  <h3 class="gh">${t('Paid by method','Bayad ayon sa paraan')}</h3>${bars(Object.entries(pay).map(([k,v])=>({l:k,v,n:paid.filter(b=>b.method===k).length})).sort((a,c)=>c.v-a.v))}
+  <h3 class="gh">${t('Completed, not paid yet','Tapos na, di pa bayad')}</h3>${owed.map(adminRow).join('')||`<p class="hint">${t('Nothing to collect.','Walang kokolektahin.')}</p>`}`}
 /* ---------- actions ---------- */
 function authDialog(next=''){show(t('Welcome to Tao Po','Maligayang pagdating sa Tao Po'),`<form class="formgrid" data-form="auth" data-next="${e(next)}"><p>${t('Sign in to book, track jobs and apply as a helper.','Mag-sign in para mag-book, subaybayan ang trabaho, at mag-apply bilang helper.')}</p>${field(t('Email','Email'),'email','','email','required autocomplete="email"')}${field(t('Password','Password'),'password','','password','required minlength="6" autocomplete="current-password"')}<div id="ferr" class="note err" hidden></div><button class="btn block" name="mode" value="signin">${t('Sign in','Mag-sign in')}</button><button class="btn light block" name="mode" value="signup">${t('Create account','Gumawa ng account')}</button><button class="linkbtn" type="button" data-act="reset">${t('Forgot password?','Nakalimutan ang password?')}</button></form>`)}
 const ferrEl=()=>$('#dialog[open] #ferr')||$('#main #ferr');
@@ -311,6 +358,9 @@ document.addEventListener('click',async ev=>{
     case 'open':openBooking(id);break;
     case 'markpaid':setPay(id,'paid');break;case 'refund':setPay(id,'refunded');break;
     case 'csv':exportCSV();break;
+    case 'fincsv':{const f=finData();exportCSV(f.all,'finance-'+(filt.fp||'month'));break}
+    case 'calday':filt.cd=id;render();break;
+    case 'calnav':{const m=filt.cm||manila().date.slice(0,7),[Y,M]=m.split('-').map(Number),d=new Date(Date.UTC(Y,M-1+(+id),1));filt.cm=id==='0'?manila().date.slice(0,7):d.toISOString().slice(0,7);if(id==='0')filt.cd=manila().date;else filt.cd='';render();break}
     case 'seed':seedCatalogue();break;case 'doseed':doSeed();break;
     case 'newsvc':show('Add service',svcForm(),true);break;
     case 'editsvc':show('Edit service',svcForm(data.services.find(s=>s.id===id)),true);break;
@@ -333,7 +383,7 @@ document.addEventListener('change',ev=>{if(ev.target.id==='photoIn'){const fl=ev
 const op=ev.target.closest('[data-opt]');if(op&&draft){const s=svc(draft.sid),g=s.opts.find(x=>x.k===op.dataset.opt);if(g.kind==='one')draft.sel[g.k]=op.dataset.item;else{const a=new Set(draft.sel[g.k]||[]);op.checked?a.add(op.dataset.item):a.delete(op.dataset.item);draft.sel[g.k]=[...a]}$('#tot').textContent=money(est(s,draft));$('#dur').textContent=durText(s);return}
   const c=ev.target.closest('[data-change]'),fl=ev.target.closest('[data-filter]');
   if(c){const k=c.dataset.change;if(k==='area'){draft.area=c.value;ui.area=c.value;saveUI();render()}else if(k==='method')draft.method=c.value}
-  if(fl){filt[fl.dataset.filter]=fl.value;render()}});
+  if(fl){filt[fl.dataset.filter]=fl.value;if(fl.dataset.filter==='cut'){ui.cut=fl.value;saveUI()}if(fl.dataset.filter==='cm'||fl.dataset.filter==='ch')filt.cd='';render()}});
 document.addEventListener('input',ev=>{const fl=ev.target.closest('[data-filter="q"]');if(fl){filt.q=fl.value;clearTimeout(refreshT);refreshT=setTimeout(()=>{render();const x=$('[data-filter="q"]');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)}});
 document.documentElement.lang=ui.lang==='fil'?'fil':'en';
 readRoute();boot();if(!LIVE)render();
