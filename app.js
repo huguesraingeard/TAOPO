@@ -26,7 +26,7 @@ if(!LIVE&&!demo){demo={services:D.svc.map(s=>({...s,active:true})),bookings:[],p
 if(!LIVE)data=demo;
 let user=LIVE?null:{uid:'demo',email:'demo@example.com',emailVerified:true},admin=false,ready=!LIVE,db=null,auth=null,unsubs=[],loaded={},connected=false,bootError='',dataError='',busy=false;
 let route=['home'],draft=null,hk='individual',search='',tab='overview',filt={status:'active',q:''},refreshT,toastT;
-const fallback=()=>LIVE&&ready&&!bootError&&!!loaded.services&&!admin&&!data.services.some(s=>s.active);
+const fallback=()=>LIVE&&!bootError&&!data.services.some(s=>s.active);
 const catalog=()=>fallback()?D.svc.map(s=>({...s,active:true})):data.services;
 const svc=id=>catalog().find(s=>s.id===id);
 const coll=k=>db.collection(PATH).doc('app').collection(k);
@@ -78,7 +78,7 @@ async function boot(){
       try{
         if(u){const tk=await u.getIdTokenResult();if(auth.currentUser?.uid!==u.uid)return;admin=u.emailVerified===true&&(tk.claims.taopoAdmin===true||isAdminEmail(u))}
         ready=true;connected=true;
-        const listen=(k,q)=>unsubs.push(q.onSnapshot(s=>{data[k]=s.docs.map(d=>({...d.data(),id:d.id}));loaded[k]=true;connected=!s.metadata.fromCache;softRender()},()=>{dataError=t('Some data could not be loaded. Check your connection.','May data na hindi na-load. Suriin ang koneksyon.');softRender()}));
+        const listen=(k,q)=>unsubs.push(q.onSnapshot(s=>{data[k]=s.docs.map(d=>({...d.data(),id:d.id}));loaded[k]=true;connected=!s.metadata.fromCache;softRender()},er=>{dataError=er&&er.code==='permission-denied'?t('The database rules are not published yet. Paste firestore.rules in Firebase and Publish.','Hindi pa na-publish ang database rules. I-paste ang firestore.rules sa Firebase at i-Publish.'):t('Some data could not be loaded. Check your connection.','May data na hindi na-load. Suriin ang koneksyon.');loaded[k]=true;softRender()}));
         listen('services',admin?coll('services'):coll('services').where('active','==',true));
         if(u)listen('bookings',admin?coll('bookings'):coll('bookings').where('uid','==',u.uid));
         if(u)listen('applications',admin?coll('applications'):coll('applications').where('uid','==',u.uid));
