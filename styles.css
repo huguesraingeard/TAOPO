@@ -100,3 +100,4 @@ html,body{overflow-x:hidden}.barin{min-width:0}.brand{flex:none}.areabtn{flex:0 
 .bigno{font-size:2.2rem;font-weight:800;color:var(--blue);margin:4px 0}.nextj{margin:10px 0 4px;color:var(--mut);font-size:.9rem}.arow small a{color:var(--blue2)}.rt small{display:block;color:var(--mut);font-size:.75rem;text-align:right}
 .okc{color:#1E8E5A;font-weight:600}.jact{margin-top:8px;align-items:center}.cnt{font-style:normal;background:#E5484D;color:#fff;border-radius:99px;padding:1px 8px;font-size:.75rem}
 #bottom button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 7px;color:var(--mut);font:inherit;font-size:.72rem;font-weight:600;background:none;border:0;cursor:pointer}#bottom button.on{color:var(--blue)}.pill.soft{background:var(--tint);color:var(--blue);border-color:transparent}
+.vhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}.vhead h1{margin:0}
