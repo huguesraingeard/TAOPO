@@ -112,3 +112,5 @@ html,body{overflow-x:hidden}.barin{min-width:0}.brand{flex:none}.areabtn{flex:0 
 .tabs i,.cnt{font-style:normal;background:#e5484d;color:#fff;border-radius:10px;padding:0 6px;font-size:.72rem;margin-left:4px}
 
 .btn.go{background:#10a35a;color:#fff}.btn.stop{background:#e5484d;color:#fff}.backdash{margin:6px 0 12px}
+
+.cpchip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#eaf7ef;border:1px dashed #10a35a;border-radius:12px;padding:10px 12px}.cpl{color:#0b7a43}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.chk{display:flex;gap:8px;align-items:center;padding:4px 0}details summary{cursor:pointer;font-weight:600;padding:8px 0}

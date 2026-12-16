@@ -236,10 +236,54 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // ---- coupons. Customers can fetch one code by name (no listing). Redemption is a transaction: bump `used`, write a use record, write the booking.
+      function cpn(code) { return get(/databases/$(database)/documents/taopo_v3/app/coupons/$(code)).data; }
+      function couponOk(d, id) {
+        let c = cpn(d.couponCode);
+        let u = getAfter(/databases/$(database)/documents/taopo_v3/app/couponUser/$(d.couponUse));
+        return c.active == true && request.time.toMillis() >= c.from && request.time.toMillis() <= c.to
+          && ((c.cats.size() == 0 && c.svcs.size() == 0) || d.serviceId in c.svcs || d.cat in c.cats)
+          && d.estimate >= c.minSpend && d.discount is int && d.discount <= d.estimate
+          && (c.kind == 'fixed' ? d.discount <= c.value : d.discount * 100 <= d.estimate * c.value)
+          && (c.maxOff == 0 || d.discount <= c.maxOff)
+          && u.data.bookingId == id && u.data.code == d.couponCode && u.data.uid == request.auth.uid && u.data.amount == d.discount;
+      }
+      function cpnOk(d, id) {
+        return d.keys().hasOnly(['id','code','note','kind','value','maxOff','minSpend','from','to','cats','svcs','perUser','total','audience','newDays','active','used','createdAt'])
+          && d.id == id && d.code == id && id.matches('^[A-Z0-9]{3,20}$') && str(d.note,200)
+          && d.kind in ['percent','fixed'] && d.value is int && d.value >= 1 && d.value <= 100000 && (d.kind == 'fixed' || d.value <= 100)
+          && d.maxOff is int && d.maxOff >= 0 && d.minSpend is int && d.minSpend >= 0
+          && d.from is int && d.to is int && d.to >= d.from
+          && d.cats is list && d.cats.size() <= 20 && d.svcs is list && d.svcs.size() <= 150
+          && d.perUser is int && d.perUser >= 1 && d.perUser <= 100 && d.total is int && d.total >= 0
+          && d.audience in ['all','first','new'] && d.newDays is int && d.newDays >= 1 && d.newDays <= 365
+          && d.active is bool && d.used is int && d.used >= 0 && d.createdAt is int;
+      }
+      match /coupons/{id} {
+        allow get: if signedIn();
+        allow list: if admin();
+        allow create, update: if admin() && cpnOk(request.resource.data, id);
+        allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used'])
+          && request.resource.data.used == resource.data.used + 1 && resource.data.active == true
+          && (resource.data.total == 0 || resource.data.used < resource.data.total);
+        allow delete: if admin();
+      }
+      match /couponUser/{id} {
+        allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow create: if signedIn() && request.resource.data.keys().hasOnly(['id','code','uid','n','bookingId','amount','createdAt'])
+          && request.resource.data.id == id && request.resource.data.uid == request.auth.uid
+          && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= cpn(request.resource.data.code).perUser
+          && id == request.resource.data.code + '__' + request.auth.uid + '__' + string(request.resource.data.n)
+          && cpn(request.resource.data.code).active == true
+          && request.resource.data.amount is int && request.resource.data.amount >= 0 && str(request.resource.data.bookingId,64) && nowOk(request.resource.data.createdAt);
+        allow update: if false;
+        allow delete: if admin();
+      }
+
       // ---- bookings
       function validCreate(d, id) {
         let s = serviceDoc(d.serviceId);
-        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember'])
+        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember','couponCode','couponUse','discount'])
           && d.id == id && d.uid == request.auth.uid
           && str(d.get('forMember',''),64)
           && (d.get('forMember','') == '' || get(/databases/$(database)/documents/taopo_v3/app/kaanak/$(d.forMember)).data.uid == request.auth.uid)
@@ -248,7 +292,8 @@ service cloud.firestore {
           && (s.unit == 'hour' || d.helpers == 1) && (s.unit == 'hour' ? d.qty >= 2 : true) && (s.unit != 'visit' || d.qty == 1)
           && d.rush is bool && d.rushFee == (d.rush ? 1000 : 0)
           && d.sel is list && d.sel.size() <= 30 && d.extra is int && d.extra >= 0 && d.extra <= s.maxExtra
-          && d.estimate == s.price * d.qty * d.helpers + d.extra && d.total == d.estimate + d.rushFee
+          && d.estimate == s.price * d.qty * d.helpers + d.extra && d.total == d.estimate + d.rushFee - d.get('discount',0) && d.get('discount',0) >= 0
+          && (d.get('couponCode','') == '' ? (d.get('discount',0) == 0 && d.get('couponUse','') == '') : couponOk(d, id))
           && d.area in areas()
           && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && (d.rush ? d.time == 'rush' : d.time in ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'])
