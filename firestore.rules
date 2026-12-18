@@ -36,6 +36,7 @@ service cloud.firestore {
       // ---- helpers (providers): staff only
       function helperEdit(o, d) {
         return d.diff(o).affectedKeys().hasOnly(['name','phone','photo','days','from','to','areas','rush','payout','payoutAcct','off','offHrs'])
+          && (o.get('emp','freelance') != 'employee' || !d.diff(o).affectedKeys().hasAny(['days','from','to','off','offHrs']))
           && str(d.name,100) && d.name.size() >= 2
           && d.get('off',[]) is list && d.get('off',[]).size() <= 150
           && d.get('offHrs',[]) is list && d.get('offHrs',[]).size() <= 150
@@ -64,7 +65,8 @@ service cloud.firestore {
           && request.resource.data.rush is bool
           && str(request.resource.data.get('photo',''),60000) && str(request.resource.data.get('payout',''),20) && str(request.resource.data.get('payoutAcct',''),40);
         allow create, update: if admin()
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','uid','payout','payoutAcct','active','verified','off','offHrs','blocked','blockNote','removed'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','photo','uid','payout','payoutAcct','active','verified','off','offHrs','blocked','blockNote','removed'])
+          && request.resource.data.get('emp','freelance') in ['employee','freelance']
           && (!('off' in request.resource.data) || (request.resource.data.off is list && request.resource.data.off.size() <= 150))
           && (!('offHrs' in request.resource.data) || (request.resource.data.offHrs is list && request.resource.data.offHrs.size() <= 150))
           && (!('blocked' in request.resource.data) || request.resource.data.blocked is bool)
@@ -171,7 +173,8 @@ service cloud.firestore {
       match /settings/{id} {
         allow read: if signedIn();
         allow create, update: if admin() && id == 'main'
-          && request.resource.data.keys().hasOnly(['id','cut','payoutDay','contactPhone','contactEmail','updatedAt'])
+          && request.resource.data.keys().hasOnly(['id','cut','payoutDay','contactPhone','contactEmail','payGcash','payMaya','payBank','updatedAt'])
+          && str(request.resource.data.get('payGcash',''),120) && str(request.resource.data.get('payMaya',''),120) && str(request.resource.data.get('payBank',''),120)
           && str(request.resource.data.contactPhone,32) && str(request.resource.data.contactEmail,64)
           && request.resource.data.cut is int && request.resource.data.cut >= 0 && request.resource.data.cut <= 100
           && request.resource.data.payoutDay in days() && request.resource.data.updatedAt is int;
@@ -291,7 +294,7 @@ service cloud.firestore {
       // ---- bookings
       function validCreate(d, id) {
         let s = serviceDoc(d.serviceId);
-        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember','couponCode','couponUse','discount'])
+        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','payRef','payOk','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember','couponCode','couponUse','discount'])
           && d.id == id && d.uid == request.auth.uid
           && str(d.get('forMember',''),64)
           && (d.get('forMember','') == '' || get(/databases/$(database)/documents/taopo_v3/app/kaanak/$(d.forMember)).data.uid == request.auth.uid)
@@ -307,9 +310,10 @@ service cloud.firestore {
           && (d.rush ? d.time == 'rush' : d.time in ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'])
           && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7
           && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100) && str(d.notes,400)
-          && d.method in ['Cash','GCash','Maya','Bank transfer']
-          && d.status == 'requested' && d.paymentStatus == 'unpaid' && d.paidAmount == 0
-          && d.providerId == '' && d.providerUid == '' && d.providerName == '' && d.finalAmount == null && d.rating == null && d.review == ''
+          && d.status == 'requested' && d.paymentStatus == 'paid' && d.paidAmount == d.total && d.finalAmount == d.total
+          && (d.total > 0 ? (d.method in ['GCash','Maya','Bank transfer'] && d.payOk == false && d.payRef is string && d.payRef.matches('^[A-Z0-9][A-Z0-9 -]{3,39}$'))
+                          : (d.method == 'Coupon' && d.payOk == true && d.payRef == 'COUPON'))
+          && d.providerId == '' && d.providerUid == '' && d.providerName == '' && d.rating == null && d.review == ''
           && nowOk(d.createdAt) && d.updatedAt == d.createdAt && d.history == [{'status':'requested','at':d.createdAt}];
       }
       function validTransition(old, next) {
@@ -326,13 +330,13 @@ service cloud.firestore {
       }
       function validPayment(o, d) {
         return d.paymentStatus in ['unpaid','paid','refunded'] && amount(d.paidAmount)
-          && ((d.paymentStatus == 'unpaid' && d.paidAmount == 0) || (d.paymentStatus != 'unpaid' && d.finalAmount == d.paidAmount && d.paidAmount > 0))
+          && ((d.paymentStatus == 'unpaid' && d.paidAmount == 0) || (d.paymentStatus != 'unpaid' && d.finalAmount == d.paidAmount && (d.paidAmount > 0 || d.get('method','') == 'Coupon')))
           && (d.paymentStatus != 'refunded' || o.paymentStatus in ['paid','refunded'])
           && (o.paymentStatus != 'paid' || (d.paymentStatus in ['paid','refunded'] && d.paidAmount == o.paidAmount && d.finalAmount == o.finalAmount))
           && (o.paymentStatus != 'refunded' || (d.paymentStatus == 'refunded' && d.paidAmount == o.paidAmount));
       }
       function staffUpdate(o, d) {
-        return d.diff(o).affectedKeys().hasOnly(['status','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','paymentStatus','paidAmount','updatedAt','history','date','time','area','address','landmark','name','phone'])
+        return d.diff(o).affectedKeys().hasOnly(['status','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','paymentStatus','paidAmount','payOk','payRef','updatedAt','history','date','time','area','address','landmark','name','phone'])
           && (!d.diff(o).affectedKeys().hasAny(['date','time','area','address','landmark','name','phone']) || (o.status in ['requested','confirmed','in_progress']
               && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && (o.rush ? d.time in ['rush','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'] : d.time in ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'])
               && d.area in areas() && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7 && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100)))
@@ -343,6 +347,10 @@ service cloud.firestore {
           && str(d.get('helperNote',''),200)
           && (d.finalAmount == null || amount(d.finalAmount))
           && (!(d.status in ['confirmed','in_progress','completed']) || (d.providerId != '' && d.finalAmount != null))
+          && (d.status == o.status || !(d.status in ['confirmed','in_progress','completed']) || (d.paymentStatus == 'paid' && d.get('payOk',false) == true))
+          && d.get('payOk',false) is bool && (d.get('payOk',false) == false || d.paymentStatus in ['paid','refunded'])
+          && (o.get('payOk',false) == false || d.get('payOk',false) == true)
+          && str(d.get('payRef',''),40)
           && validPayment(o, d) && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
           && (d.status == o.status ? d.history == o.history : d.history == o.history.concat([{'status':d.status,'at':d.updatedAt}]));
       }
@@ -355,7 +363,7 @@ service cloud.firestore {
             || ( d.diff(o).affectedKeys().hasOnly(['helperResp','helperNote','status','updatedAt','history'])
                  && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
                  && d.history == o.history.concat([{'status':d.status,'at':d.updatedAt}])
-                 && ((o.status == 'requested' && d.status == 'confirmed' && d.helperResp == 'accepted')
+                 && ((o.status == 'requested' && d.status == 'confirmed' && d.helperResp == 'accepted' && o.paymentStatus == 'paid' && o.get('payOk',false) == true)
                      || (o.status == 'confirmed' && d.status == 'requested' && d.helperResp == 'declined')) ) );
       }
       // helper check-in (confirmed -> in_progress) and check-out (in_progress -> completed), with server-checked timestamps
@@ -364,7 +372,7 @@ service cloud.firestore {
           && d.diff(o).affectedKeys().hasOnly(['status','updatedAt','history','checkInAt','checkOutAt'])
           && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
           && d.history == o.history.concat([{'status':d.status,'at':d.updatedAt}])
-          && ((o.status == 'confirmed' && d.status == 'in_progress' && d.checkInAt == d.updatedAt)
+          && ((o.status == 'confirmed' && d.status == 'in_progress' && d.checkInAt == d.updatedAt && o.paymentStatus == 'paid')
               || (o.status == 'in_progress' && d.status == 'completed' && o.get('checkInAt',0) > 0 && d.checkOutAt == d.updatedAt && d.checkOutAt >= o.checkInAt));
       }
       function customerCancel(o, d) {
