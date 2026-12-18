@@ -35,13 +35,14 @@ service cloud.firestore {
 
       // ---- helpers (providers): staff only
       function helperEdit(o, d) {
-        return d.diff(o).affectedKeys().hasOnly(['name','phone','photo','days','from','to','areas','rush','payout','payoutAcct','off','offHrs'])
+        return d.diff(o).affectedKeys().hasOnly(['name','phone','photo','days','from','to','areas','rush','payout','payoutAcct','off','offHrs','tin','sss','phic','hdmf','addr'])
+          && str(d.get('tin',''),20) && str(d.get('sss',''),20) && str(d.get('phic',''),20) && str(d.get('hdmf',''),20) && str(d.get('addr',''),200)
           && (o.get('emp','freelance') != 'employee' || !d.diff(o).affectedKeys().hasAny(['days','from','to','off','offHrs']))
           && str(d.name,100) && d.name.size() >= 2
           && d.get('off',[]) is list && d.get('off',[]).size() <= 150
           && d.get('offHrs',[]) is list && d.get('offHrs',[]).size() <= 150
           && str(d.phone,24) && d.phone.size() >= 7 && str(d.get('photo',''),60000)
-          && d.areas is list && d.areas.size() >= 1 && d.areas.size() <= 11 && d.days is list && d.days.size() >= 1 && d.days.size() <= 7
+          && d.areas is list && d.areas.size() >= (o.get('kind','') == 'backoffice' ? 0 : 1) && d.areas.size() <= 11 && d.days is list && d.days.size() >= 1 && d.days.size() <= 7
           && hour(d.from) && hour(d.to) && d.to > d.from && d.rush is bool
           && d.get('payout','') in ['','GCash','Maya','BDO','BPI','Metrobank','Landbank','UnionBank','Security Bank','Other bank']
           && str(d.get('payoutAcct',''),40);
@@ -54,9 +55,10 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid))
           && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.status == 'approved'
           && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.uid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','photo','uid','payout','payoutAcct','active','verified'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','role','photo','uid','payout','payoutAcct','active','verified'])
           && request.resource.data.id == id && request.resource.data.uid == request.auth.uid
-          && request.resource.data.kind in ['individual','business'] && request.resource.data.active == true && request.resource.data.verified == true
+          && request.resource.data.kind in ['individual','business','backoffice']
+          && request.resource.data.get('emp','freelance') == (request.resource.data.kind == 'backoffice' ? 'employee' : 'freelance') && request.resource.data.get('role','') == '' && request.resource.data.active == true && request.resource.data.verified == true
           && str(request.resource.data.name,100) && str(request.resource.data.phone,24)
           && request.resource.data.skills is list && request.resource.data.skills.size() <= 14
           && request.resource.data.areas is list && request.resource.data.areas.size() <= 11
@@ -65,7 +67,8 @@ service cloud.firestore {
           && request.resource.data.rush is bool
           && str(request.resource.data.get('photo',''),60000) && str(request.resource.data.get('payout',''),20) && str(request.resource.data.get('payoutAcct',''),40);
         allow create, update: if admin()
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','photo','uid','payout','payoutAcct','active','verified','off','offHrs','blocked','blockNote','removed'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','role','rolePref','salary','empNo','hired','tin','sss','phic','hdmf','addr','photo','uid','payout','payoutAcct','active','verified','off','offHrs','blocked','blockNote','removed'])
+          && (!('salary' in request.resource.data) || (request.resource.data.salary is int && request.resource.data.salary >= 0 && request.resource.data.salary <= 10000000))
           && request.resource.data.get('emp','freelance') in ['employee','freelance']
           && (!('off' in request.resource.data) || (request.resource.data.off is list && request.resource.data.off.size() <= 150))
           && (!('offHrs' in request.resource.data) || (request.resource.data.offHrs is list && request.resource.data.offHrs.size() <= 150))
@@ -173,7 +176,12 @@ service cloud.firestore {
       match /settings/{id} {
         allow read: if signedIn();
         allow create, update: if admin() && id == 'main'
-          && request.resource.data.keys().hasOnly(['id','cut','payoutDay','contactPhone','contactEmail','payGcash','payMaya','payBank','updatedAt'])
+          && request.resource.data.keys().hasOnly(['id','cut','payoutDay','contactPhone','contactEmail','payGcash','payMaya','payBank','co','er','ewt','boFreq','updatedAt'])
+          && (!('co' in request.resource.data) || (request.resource.data.co is map && request.resource.data.co.keys().hasOnly(['name','trade','tin','vat','addr','phone','email','ptu']) && request.resource.data.co.vat is bool
+              && str(request.resource.data.co.name,120) && str(request.resource.data.co.trade,60) && str(request.resource.data.co.tin,20) && str(request.resource.data.co.addr,200) && str(request.resource.data.co.phone,30) && str(request.resource.data.co.email,80) && str(request.resource.data.co.ptu,200)))
+          && (!('er' in request.resource.data) || (request.resource.data.er is map && request.resource.data.er.keys().hasOnly(['sss','phic','hdmf'])))
+          && (!('ewt' in request.resource.data) || request.resource.data.ewt in [0,1,2,5,10])
+          && (!('boFreq' in request.resource.data) || request.resource.data.boFreq in ['semi','monthly'])
           && str(request.resource.data.get('payGcash',''),120) && str(request.resource.data.get('payMaya',''),120) && str(request.resource.data.get('payBank',''),120)
           && str(request.resource.data.contactPhone,32) && str(request.resource.data.contactEmail,64)
           && request.resource.data.cut is int && request.resource.data.cut >= 0 && request.resource.data.cut <= 100
@@ -225,12 +233,12 @@ service cloud.firestore {
 
       // ---- helper and partner applications: one per account, staff review
       function appCreate(d, id) {
-        return d.keys().hasOnly(['id','uid','email','kind','name','phone','skills','areas','days','from','to','rush','payout','idType','exp','photo','bizName','bizType','regNo','workers','status','reviewNote','createdAt'])
+        return d.keys().hasOnly(['id','uid','email','kind','name','phone','skills','areas','days','from','to','rush','payout','role','idType','exp','photo','bizName','bizType','regNo','workers','status','reviewNote','createdAt'])
           && d.id == id && id == request.auth.uid && d.uid == request.auth.uid
-          && d.email == request.auth.token.email && d.kind in ['individual','business']
+          && d.email == request.auth.token.email && d.kind in ['individual','business','backoffice'] && str(d.get('role',''),20)
           && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7
-          && d.skills is list && d.skills.size() >= 1 && d.skills.size() <= 14
-          && d.areas is list && d.areas.size() >= 1 && d.areas.size() <= 11
+          && d.skills is list && d.skills.size() >= (d.kind == 'backoffice' ? 0 : 1) && d.skills.size() <= 14
+          && d.areas is list && d.areas.size() >= (d.kind == 'backoffice' ? 0 : 1) && d.areas.size() <= 11
           && d.days is list && d.days.size() >= 1 && d.days.size() <= 7
           && hour(d.from) && hour(d.to) && d.to > d.from && d.rush is bool
           && d.payout in ['GCash','Maya','BDO','BPI','Metrobank','Landbank','UnionBank','Security Bank','Other bank']
@@ -291,6 +299,49 @@ service cloud.firestore {
         allow delete: if admin();
       }
 
+      // ---- invoices: one per paid + completed booking, numbered in sequence through counters/invoice.
+      // Issued by the customer, the assigned helper or staff; every figure must match the booking and the company details in settings.
+      function invPath(id) { return /databases/$(database)/documents/taopo_v3/app/invoices/$(id); }
+      function invNew(c) { return c.last is string && !exists(invPath(c.last)) && existsAfter(invPath(c.last)) && getAfter(invPath(c.last)).data.no == c.n; }
+      function invOk(d, id) {
+        let b = get(/databases/$(database)/documents/taopo_v3/app/bookings/$(id)).data;
+        let s = get(/databases/$(database)/documents/taopo_v3/app/settings/main).data;
+        let c = getAfter(/databases/$(database)/documents/taopo_v3/app/counters/invoice).data;
+        return d.keys().hasOnly(['id','no','uid','puid','bookingId','issuedAt','co','buyer','svc','qty','unit','helpers','details','gross','rush','discount','coupon','total','method','payRef','date','helper'])
+          && d.id == id && d.bookingId == id && b.status == 'completed' && b.paymentStatus == 'paid'
+          && (admin() || request.auth.uid == b.uid || request.auth.uid == b.get('providerUid',''))
+          && d.uid == b.uid && d.puid == b.get('providerUid','') && d.co == s.co
+          && d.buyer == {'name': b.name, 'addr': b.address + ', ' + b.area}
+          && d.svc == b.serviceName && d.qty == b.qty && d.unit == b.unit && d.helpers == b.get('helpers', 1) && str(d.details,600)
+          && d.gross == b.estimate + b.rushFee && d.rush == b.rushFee && d.discount == b.get('discount', 0) && d.coupon == b.get('couponCode', '')
+          && d.total == b.paidAmount && d.method == b.method && d.payRef == b.get('payRef', '') && d.date == b.date && d.helper == b.providerName
+          && d.no is int && d.no == c.n && c.last == id && nowOk(d.issuedAt);
+      }
+      match /invoices/{id} {
+        allow read: if admin() || (signedIn() && (resource == null || resource.data.uid == request.auth.uid || resource.data.puid == request.auth.uid));
+        allow create: if signedIn() && invOk(request.resource.data, id);
+        allow update, delete: if false;
+      }
+      match /counters/{id} {
+        allow read: if signedIn();
+        allow create: if signedIn() && id == 'invoice' && request.resource.data.keys().hasOnly(['n','last']) && request.resource.data.n == 1 && invNew(request.resource.data);
+        allow update: if signedIn() && id == 'invoice' && request.resource.data.keys().hasOnly(['n','last']) && request.resource.data.n == resource.data.n + 1 && invNew(request.resource.data);
+        allow delete: if false;
+      }
+
+      // ---- payslips: issued by staff when a payment is confirmed; the worker reads their own
+      match /payslips/{id} {
+        allow read: if admin() || (signedIn() && resource.data.providerUid == request.auth.uid);
+        allow create: if admin() && request.resource.data.id == id
+          && request.resource.data.keys().hasOnly(['id','no','providerId','providerUid','name','kind','emp','role','empNo','tin','sss','phic','hdmf','addr','hired','periodFrom','periodTo','payDate','earnings','deductions','employer','basic','taxable','gross','totalDed','net','ytd','payoutId','jobs','method','acct','co','er','note','createdAt'])
+          && request.resource.data.emp in ['employee','freelance'] && str(request.resource.data.providerId,64) && str(request.resource.data.providerUid,64) && str(request.resource.data.name,100)
+          && request.resource.data.earnings is list && request.resource.data.earnings.size() <= 20 && request.resource.data.deductions is list && request.resource.data.deductions.size() <= 20
+          && request.resource.data.employer is list && request.resource.data.employer.size() <= 10
+          && request.resource.data.gross is number && request.resource.data.totalDed is number && request.resource.data.net is number && request.resource.data.net > 0 && request.resource.data.net <= request.resource.data.gross
+          && str(request.resource.data.note,200) && nowOk(request.resource.data.payDate);
+        allow update, delete: if false;
+      }
+
       // ---- bookings
       function validCreate(d, id) {
         let s = serviceDoc(d.serviceId);
@@ -336,7 +387,7 @@ service cloud.firestore {
           && (o.paymentStatus != 'refunded' || (d.paymentStatus == 'refunded' && d.paidAmount == o.paidAmount));
       }
       function staffUpdate(o, d) {
-        return d.diff(o).affectedKeys().hasOnly(['status','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','paymentStatus','paidAmount','payOk','payRef','updatedAt','history','date','time','area','address','landmark','name','phone'])
+        return d.diff(o).affectedKeys().hasOnly(['status','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','paymentStatus','paidAmount','payOk','payRef','method','updatedAt','history','date','time','area','address','landmark','name','phone'])
           && (!d.diff(o).affectedKeys().hasAny(['date','time','area','address','landmark','name','phone']) || (o.status in ['requested','confirmed','in_progress']
               && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && (o.rush ? d.time in ['rush','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'] : d.time in ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'])
               && d.area in areas() && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7 && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100)))
@@ -350,7 +401,7 @@ service cloud.firestore {
           && (d.status == o.status || !(d.status in ['confirmed','in_progress','completed']) || (d.paymentStatus == 'paid' && d.get('payOk',false) == true))
           && d.get('payOk',false) is bool && (d.get('payOk',false) == false || d.paymentStatus in ['paid','refunded'])
           && (o.get('payOk',false) == false || d.get('payOk',false) == true)
-          && str(d.get('payRef',''),40)
+          && str(d.get('payRef',''),40) && d.method in ['GCash','Maya','Bank transfer','Cash','Coupon']
           && validPayment(o, d) && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
           && (d.status == o.status ? d.history == o.history : d.history == o.history.concat([{'status':d.status,'at':d.updatedAt}]));
       }

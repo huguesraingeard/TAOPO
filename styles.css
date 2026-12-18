@@ -148,3 +148,50 @@ html,body{overflow-x:hidden}.barin{min-width:0}.brand{flex:none}.areabtn{flex:0 
 @media(min-width:760px){.wkev{font-size:.72rem;padding:2px 4px}.wkhead,.wkad,.wkbody{grid-template-columns:44px repeat(7,minmax(0,1fr))}.wkaxis span{font-size:.7rem}}
 /* pay at booking */
 .amb{color:#b45309;font-weight:700}.paybox{margin:10px 0;padding:12px 14px;border-radius:12px;background:var(--tint);border:1px dashed var(--blue)}.paybox b{display:block}.paybox p{margin:4px 0 0;font-size:1.02rem;font-weight:700;letter-spacing:.01em}.paybox p.red{font-size:.85rem;font-weight:600}
+/* ---------- documents: invoice + payslip ---------- */
+.when2.three{grid-template-columns:repeat(3,1fr)}.when2.three .wbtn small{font-size:.72rem}
+.docwrap{max-width:860px}.doctools{display:flex;justify-content:space-between;gap:8px;margin-bottom:12px}
+.doc{background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 18px 40px -24px rgba(11,31,58,.35);padding:34px 36px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.doc table{width:100%;border-collapse:collapse}.doc .num{text-align:right;white-space:nowrap}.doc small{display:block;color:var(--mut);font-size:.78rem}
+/* invoice: letterhead */
+.inv{border-top:7px solid var(--blue);position:relative}
+.inv-lh{display:flex;justify-content:space-between;gap:20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.inv-brand{display:flex;gap:12px;align-items:center}.inv-brand img{width:46px;height:46px}.inv-brand b{font-size:1.45rem;letter-spacing:-.02em;color:var(--navy);display:block;line-height:1.1}
+.inv-co{text-align:right;font-size:.82rem;line-height:1.45;display:flex;flex-direction:column}.inv-co b{font-size:.92rem}.inv-co span{color:var(--mut)}
+.inv-title{display:flex;align-items:flex-end;gap:26px;margin:24px 0 18px;position:relative}.inv-title h2{font-size:2rem;letter-spacing:-.03em;margin-right:auto;color:var(--navy)}
+.inv-title div{display:flex;flex-direction:column;font-size:.8rem}.inv-title div span{color:var(--mut)}.inv-title div b{font-size:.98rem}
+.stamp{position:absolute;right:4px;top:-62px;transform:rotate(-9deg);font-style:normal;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--ok);border:3px double var(--ok);border-radius:8px;padding:4px 14px;opacity:.85;font-size:1rem}.stamp.ref{color:var(--err);border-color:var(--err)}
+.inv-parties{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}.inv-parties>div{background:var(--bg);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;font-size:.88rem}.inv-parties b{font-size:1rem}.inv-parties span{color:var(--mut)}
+.inv-items th{font-size:.74rem;color:var(--mut);font-weight:600;text-align:left;border-bottom:2px solid var(--navy);padding:8px 6px}.inv-items th.num{text-align:right}
+.inv-items td{padding:12px 6px;border-bottom:1px solid var(--line);vertical-align:top;font-size:.92rem}
+.inv-tot{display:flex;justify-content:flex-end;margin-top:12px}.inv-tot table{width:min(360px,100%)}.inv-tot td{padding:6px;font-size:.92rem}.inv-tot tr.vat td{font-size:.82rem;color:var(--mut)}
+.inv-tot tr.grand td{border-top:2px solid var(--navy);font-weight:800;font-size:1.12rem;padding-top:10px}
+.inv-f{margin-top:28px;padding-top:14px;border-top:1px dashed var(--line);font-size:.8rem;color:var(--mut)}.inv-f p{margin:0 0 4px}.inv-f .nvat{color:var(--ink);font-weight:700;letter-spacing:.02em}
+/* payslip: pay stub with a tear-off net pay ticket */
+.slip{padding:0;overflow:hidden;border-radius:14px}
+.slip-h{background:var(--navy);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px 26px}
+.slip-brand{display:flex;gap:12px;align-items:center}.slip-brand img{width:40px;height:40px;background:#fff;border-radius:10px;padding:4px}.slip-brand b{font-size:1.1rem}.slip-brand small{color:#b9c6e4}
+.slip-t{text-align:right}.slip-t span{display:inline-block;background:var(--blue);border-radius:999px;padding:3px 12px;font-weight:700;font-size:.8rem}.slip-t b{display:block;margin-top:6px;font-size:.86rem;color:#dbe4ff}
+.slip-who{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:1px;background:var(--line);margin:0;border-bottom:1px solid var(--line)}
+.slip-who div{background:#fff;padding:10px 26px 10px 16px}.slip-who div:nth-child(odd){padding-left:26px}.slip-who dt{font-size:.72rem;color:var(--mut)}.slip-who dd{margin:0;font-weight:600;font-size:.92rem;word-break:break-word}
+.slip-cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:20px 26px}.slip h3{font-size:.8rem;color:var(--mut);font-weight:700;margin-bottom:6px}
+.slip td{padding:7px 0;border-bottom:1px solid #eef2f9;font-size:.9rem}.slip td small{display:inline;font-size:.72rem}.slip tr.tot td{border-bottom:0;border-top:2px solid var(--ink);font-weight:800}
+.slip-net{margin:4px 26px 0;background:var(--blue);color:#fff;border-radius:12px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px;position:relative;
+  -webkit-mask:radial-gradient(circle 9px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 9px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 9px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 9px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat}
+.slip-net::before{content:"";position:absolute;left:18px;right:18px;top:50%;border-top:2px dashed rgba(255,255,255,.28);pointer-events:none;display:none}
+.slip-net small{color:#dbe4ff;font-size:.78rem}.slip-net b{font-size:clamp(1.6rem,5vw,2.2rem);letter-spacing:-.02em;display:block}.slip-net span{font-weight:600}.slip-net div:last-child{text-align:right}
+.slip-er{margin:18px 26px 0;padding:12px 16px;background:var(--okbg);border-radius:10px}.slip-er td{border-color:#d3eee2}
+.slip-ytd{margin:18px 26px 0}.slip-ytd>div{display:flex;flex-wrap:wrap;gap:8px}.slip-ytd p{margin:0;flex:1 1 120px;background:var(--bg);border-radius:10px;padding:8px 12px}.slip-ytd p b{font-size:.98rem}
+.slip-note{margin:14px 26px 0;font-size:.88rem;background:var(--amberbg);border-radius:8px;padding:8px 12px}
+.slip-f{margin:20px 0 0;padding:16px 26px 22px;border-top:1px solid var(--line);font-size:.76rem;color:var(--mut)}.slip-f p{margin:0 0 6px}.slip-sys{color:#8a95ad}
+/* pay screens */
+.slipup{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:flex-end;border-left:5px solid var(--blue)}.slipup small{display:block;color:var(--mut);font-size:.78rem}.slipup b{font-size:1.25rem}.slipup p{flex-basis:100%;margin:4px 0 0}
+.pprevw table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.pprevw td{padding:6px 0;border-bottom:1px solid var(--line);font-size:.9rem}.pprevw .num{text-align:right}.pprevw tr.tot td{font-weight:700}.pprevw tr.minus td{color:var(--err)}.pprevw tr.net td{font-weight:800;font-size:1.05rem;border-top:2px solid var(--ink);border-bottom:0}
+.kv{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.bohome small{display:block;color:var(--mut);font-size:.78rem}.bohome b{font-size:1.2rem}
+details.panel summary{cursor:pointer;list-style:none}details.panel summary::-webkit-details-marker{display:none}details.panel summary::after{content:" ▾";color:var(--mut)}details.panel[open] summary{margin-bottom:12px}
+@media(max-width:640px){.doc{padding:22px 18px}.inv-lh{flex-direction:column}.inv-co{text-align:left}.inv-parties,.slip-cols{grid-template-columns:1fr}.stamp{top:-40px}.inv-title{flex-wrap:wrap;gap:14px}.slip-h,.slip-cols{padding-left:18px;padding-right:18px}.slip-net,.slip-er,.slip-ytd,.slip-note{margin-left:18px;margin-right:18px}.slip-who div,.slip-who div:nth-child(odd){padding-left:18px}}
+@media print{@page{size:A4;margin:14mm}body{background:#fff;padding:0}#header,#bottom,#toast,.noprint,.skip{display:none!important}.page{padding:0}.docwrap{max-width:none;padding:0}.doc{box-shadow:none;border:0;border-radius:0}.doc,.slip-h,.slip-net,.slip-er,.inv-parties>div,.slip-ytd p{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.slip-who{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.slip-who div,.slip-who div:nth-child(odd){padding:9px 16px}.slip-t b{white-space:nowrap;font-size:.8rem}
+@media(max-width:640px){.slip-who{grid-template-columns:1fr 1fr}.slip-who div,.slip-who div:nth-child(odd){padding:8px 12px}.slip-brand b{font-size:.98rem}.slip-h{align-items:flex-start}}
+.slip-who{gap:0;background:#fff}.slip-who div{border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
