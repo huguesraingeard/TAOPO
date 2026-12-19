@@ -345,8 +345,12 @@ service cloud.firestore {
       // ---- bookings
       function validCreate(d, id) {
         let s = serviceDoc(d.serviceId);
-        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','payRef','payOk','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember','couponCode','couponUse','discount'])
+        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','payRef','payOk','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember','couponCode','couponUse','discount','freq','seriesId','seriesIdx','seriesN','prefHelper','prefHelperName','wk','wkEnd'])
           && d.id == id && d.uid == request.auth.uid
+          && d.get('freq','once') in ['once','weekly','biweekly'] && d.get('seriesN',1) is int && d.get('seriesN',1) >= 1 && d.get('seriesN',1) <= 12
+          && d.get('seriesIdx',1) is int && d.get('seriesIdx',1) >= 1 && d.get('seriesIdx',1) <= d.get('seriesN',1)
+          && str(d.get('seriesId',''),40) && str(d.get('prefHelper',''),64) && str(d.get('prefHelperName',''),100)
+          && (!('wk' in d) || (d.wk is string && d.wkEnd is string && d.wk <= d.date && d.date <= d.wkEnd))
           && str(d.get('forMember',''),64)
           && (d.get('forMember','') == '' || get(/databases/$(database)/documents/taopo_v3/app/kaanak/$(d.forMember)).data.uid == request.auth.uid)
           && s.active == true && d.serviceName == s.name && d.cat == s.cat && d.unit == s.unit
@@ -432,6 +436,19 @@ service cloud.firestore {
           && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
           && d.history == o.history.concat([{'status':'cancelled','at':d.updatedAt}]);
       }
+      // a customer moves one visit to another day or time in the same week; an assigned helper must confirm again
+      function customerMove(o, d) {
+        return o.uid == request.auth.uid && o.status in ['requested','confirmed'] && o.time != 'rush' && ('wk' in o)
+          && d.diff(o).affectedKeys().hasOnly(['date','time','movedFrom','helperResp','status','updatedAt','history'])
+          && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && d.date >= o.wk && d.date <= o.wkEnd
+          && d.time in ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00']
+          && str(d.get('movedFrom',''),40)
+          && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
+          && (o.get('providerId','') == ''
+                ? (d.status == o.status && d.history == o.history && d.get('helperResp','') == o.get('helperResp',''))
+                : (d.helperResp == 'pending' && d.status == 'requested'
+                   && (o.status == 'requested' ? d.history == o.history : d.history == o.history.concat([{'status':'requested','at':d.updatedAt}]))));
+      }
       function customerRate(o, d) {
         return o.uid == request.auth.uid && d.diff(o).affectedKeys().hasOnly(['rating','review'])
           && o.status == 'completed' && o.rating == null
@@ -441,7 +458,7 @@ service cloud.firestore {
         allow read: if admin() || (signedIn() && (resource.data.uid == request.auth.uid || resource.data.providerUid == request.auth.uid));
         allow create: if signedIn() && validCreate(request.resource.data, id);
         allow update: if (admin() && staffUpdate(resource.data, request.resource.data))
-                      || (signedIn() && (customerCancel(resource.data, request.resource.data) || customerRate(resource.data, request.resource.data) || helperRespond(resource.data, request.resource.data) || helperCheck(resource.data, request.resource.data)));
+                      || (signedIn() && (customerCancel(resource.data, request.resource.data) || customerMove(resource.data, request.resource.data) || customerRate(resource.data, request.resource.data) || helperRespond(resource.data, request.resource.data) || helperCheck(resource.data, request.resource.data)));
         allow delete: if false;
       }
     }
