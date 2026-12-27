@@ -34,6 +34,10 @@ try{
  await assertFails(getDoc(ref(cust,'driverStops','owner-test')));
  await assertFails(getDocs(query(col(driver,'driverStops'),where('driverId','==','ADMIN1-DRIVER'),where('driverUid','==','a'))));
  await assertFails(updateDoc(ref(helper,'driverStops','owner-test'),{driverUid:'h'}));
+ // A reopened booking with a legacy written-only address cannot be dispatched until its pin is confirmed.
+ await env.withSecurityRulesDisabled(async c=>{const db=c.firestore(),b=booking('needs-pin');await setDoc(ref(db,'bookings',b.id),{...b,location:null,history:[...b.history,{status:'requested',at:b.updatedAt,reason:'location_changed'}]})});
+ const noPin=assign(await getB(admin,'needs-pin'));let pinBatch=writeBatch(admin);pinBatch.set(ref(admin,'bookings',noPin.id),noPin);pinBatch.set(ref(admin,'transportPlans',noPin.id),plan(noPin,'grab'));await assertFails(pinBatch.commit());
+ const withPin={...noPin,location:pin};pinBatch=writeBatch(admin);pinBatch.set(ref(admin,'bookings',withPin.id),withPin);pinBatch.set(ref(admin,'transportPlans',withPin.id),plan(withPin,'grab'));await assertSucceeds(pinBatch.commit());
  const b=assign(await getB(admin,'driver-job'));
  await assertFails(setDoc(ref(admin,'bookings',b.id),b));
  let batch=writeBatch(admin);batch.set(ref(admin,'bookings',b.id),b);batch.set(ref(admin,'transportPlans',b.id),plan(b));await assertFails(batch.commit());

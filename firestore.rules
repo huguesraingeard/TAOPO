@@ -454,7 +454,9 @@ service cloud.firestore {
       }
       function staffUpdate(o, d) {
         return d.diff(o).affectedKeys().hasOnly(['status','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','paymentStatus','paidAmount','payOk','payRef','method','updatedAt','history','date','time','area','address','landmark','name','phone','location','floor','unitNumber'])
-          && pinOK(d) && detailOK(d) && ((o.address == d.address && o.area == d.area && o.get('location',null) == d.get('location',null)) || requiredPin(d))
+          && pinOK(d) && detailOK(d) && (d.get('location',null) != null
+              || (o.address == d.address && o.area == d.area && o.get('location',null) == null
+                 && (d.providerId == '' || o.history[o.history.size()-1].get('reason','') != 'location_changed')))
           && (!d.diff(o).affectedKeys().hasAny(['date','time','area','address','landmark','name','phone','location','floor','unitNumber']) || (o.status in ['requested','confirmed','in_progress']
               && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && (o.rush ? d.time in ['rush','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'] : d.time in ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'])
               && d.area in areas() && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7 && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100)))
