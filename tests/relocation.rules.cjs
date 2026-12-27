@@ -29,7 +29,7 @@ try{
  await assertFails(getDoc(ref(helper,'profiles','c')));
  await assertFails(setDoc(ref(cust,'bookings','assigned'),move(entries[0]))); // must remove route atomically
  await assertFails(deleteDoc(ref(cust,'driverStops','assigned')));
- for(const id of ['family','alternate','past','ongoing','rush','other','cancelled'])await assertFails(setDoc(ref(cust,'bookings',id),move(entries.find(x=>x.id===id))));
+ for(const id of ['family','past','ongoing','rush','other','cancelled'])await assertFails(setDoc(ref(cust,'bookings',id),move(entries.find(x=>x.id===id))));
  await assertFails(setDoc(ref(other,'bookings','assigned'),move(entries[0])));
  await assertFails(setDoc(ref(helper,'bookings','assigned'),move(entries[0])));
  let batch=writeBatch(cust);batch.set(ref(cust,'bookings','assigned'),{...move(entries[0]),paidAmount:1});batch.delete(ref(cust,'driverStops','assigned'));await assertFails(batch.commit());
@@ -40,6 +40,8 @@ try{
  await assertSucceeds(setDoc(ref(cust,'bookings','requested'),move(entries[1])));
  await assertFails(setDoc(ref(cust,'bookings','requested'),move(entries[1]))); // no duplicate relocation
  await assertSucceeds(setDoc(ref(cust,'profiles','c'),{...profile,...next,updatedAt:Date.now()}));
+ // A customer's explicit move to their current saved address also works after the previous marker has been cleared.
+ await assertSucceeds(setDoc(ref(cust,'bookings','alternate'),move(entries.find(x=>x.id==='alternate'))));
  console.log('PASS: relocation rules, authorized previous address marker, future-only own visit, family/alternate/past/rush exclusion, atomic dispatch release, payment/audit/expense preservation and access revocation');
 }finally{await env.cleanup()}
 })().catch(e=>{console.error(e);process.exitCode=1});

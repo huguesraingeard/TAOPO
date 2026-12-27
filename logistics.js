@@ -52,7 +52,29 @@ document.addEventListener('click',ev=>{const b=ev.target.closest?.('[data-pin-ac
 // A profile address update affects only visits at the previous saved address.
 const locationSnapshot=b=>({address:b.address||'',area:b.area||'',landmark:b.landmark||'',floor:b.floor||'',unitNumber:b.unitNumber||'',location:validPin(b.location)?{lat:b.location.lat,lng:b.location.lng}:null});
 const sameLocation=(a,b)=>JSON.stringify(locationSnapshot(a||{}))===JSON.stringify(locationSnapshot(b||{}));
-const relocationEligible=(b,prior,uid,now=Date.now())=>b.uid===uid&&!b.forMember&&b.time!=='rush'&&['requested','confirmed'].includes(b.status)&&bookingStart(b)>now&&sameLocation(b,prior);
+// Older bookings often lack the pin, floor or unit that was later added to the profile.
+const sameSavedAddress=(b,p)=>b.address===p.address&&b.area===p.area
+  && ['landmark','floor','unitNumber'].every(k=>!b[k]||b[k]===(p[k]||''))
+  && (!validPin(b.location)||validPin(p.location)&&b.location.lat===p.location.lat&&b.location.lng===p.location.lng);
+const futureOwnVisit=(b,uid,now=Date.now())=>b.uid===uid&&!b.forMember&&!b.rush&&b.time!=='rush'&&['requested','confirmed'].includes(b.status)&&bookingStart(b)>now;
+const relocationEligible=(b,prior,uid,now=Date.now())=>futureOwnVisit(b,uid,now)&&(sameLocation(b,prior)||sameSavedAddress(b,prior));
+const canUseSavedAddress=(b,p=data.profiles[0])=>!!p&&p.uid===user?.uid&&validPin(p.location)&&!!p.address&&futureOwnVisit(b,p.uid)&&!sameLocation(b,p);
+async function useSavedAddress(id){
+ const b=data.bookings.find(x=>x.id===id),p=data.profiles[0];
+ if(!b||!canUseSavedAddress(b,p)||busy)return;
+ if(!confirm(t('Move this booking to your current saved address? It will return to review and your helper and driver may change. Your payment is unchanged.','Ilipat ang booking sa kasalukuyang address? Susuriin muli ito at maaaring magbago ang helper at driver. Hindi magbabago ang bayad.')))return;
+ busy=true;
+ try{
+  if(!LIVE)await put('bookings',relocatedBooking(b,p));
+  else await db.runTransaction(async tx=>{
+   const ref=coll('bookings').doc(id),pr=coll('profiles').doc(p.uid),sr=coll('driverStops').doc(id);
+   const [bs,ps,ss]=await Promise.all([tx.get(ref),tx.get(pr),tx.get(sr)]);
+   if(!bs.exists||!ps.exists||!sameLocation(ps.data(),p)||!canUseSavedAddress(bs.data(),ps.data()))throw Error('Concurrent update');
+   if(ss.exists)tx.delete(sr);tx.set(ref,relocatedBooking(bs.data(),ps.data()));
+  });
+  toast(t('Address updated · booking returned to review','Na-update ang address · sinusuri muli ang booking'));render();
+ }catch(err){toast(safeError(err))}finally{busy=false}
+}
 const locationReview=b=>b.status==='requested'&&b.history?.at(-1)?.reason==='location_changed';
 function relocatedBooking(b,profile,now=Date.now()){
  const updatedAt=Math.max(now,b.updatedAt+1);
@@ -68,11 +90,11 @@ async function finishProfileRelocation(profile){
  const rows=await coll('bookings').where('uid','==',account).get({source:'server'});
  let count=0;
  for(const snap of rows.docs){
-  if(!relocationEligible(snap.data(),prior,account))continue;
+  if(!relocationEligible(snap.data(),prior,account)||sameLocation(snap.data(),profile))continue;
   const changed=await db.runTransaction(async tx=>{
    const [ps,bs]=await Promise.all([tx.get(ref),tx.get(snap.ref)]);
    if(!ps.exists||!ps.data().previousAddress||!sameLocation(ps.data().previousAddress,prior)||!sameLocation(ps.data(),profile))throw new Error('Concurrent update');
-   if(!bs.exists||!relocationEligible(bs.data(),prior,account))return false;
+   if(!bs.exists||!relocationEligible(bs.data(),prior,account)||sameLocation(bs.data(),ps.data()))return false;
    const sr=coll('driverStops').doc(snap.id),ss=await tx.get(sr);
    const next=relocatedBooking(bs.data(),ps.data());
    if(ss.exists)tx.delete(sr);

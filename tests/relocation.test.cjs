@@ -27,6 +27,8 @@ ctx.FormData=class{constructor(){return Object.entries({...next,name:'Customer',
 run('db=fakeDb;user={uid:"c",email:"c@example.com",emailVerified:true};data.profiles=[initial];data.bookings=orig;ready=true;let notice="";ferr=x=>{notice=x};toast=x=>{notice=x};render=()=>{}');
 (async()=>{
  assert.equal(run('relocationEligible(orig[0],initial,"c")'),true);
+ assert.equal(run('relocationEligible({...orig[0],location:null,floor:"",unitNumber:"",landmark:""},initial,"c")'),true);
+ assert.equal(run('relocationEligible({...orig[0],unitNumber:"999"},initial,"c")'),false);
  for(const i of [2,3,4,5,6,7,8,9])assert.equal(run('relocationEligible(orig['+i+'],initial,"c")'),false);
  // Exercise the actual profile submit entry point, including a partial outage.
  await run('saveProfile({})');
@@ -41,5 +43,10 @@ run('db=fakeDb;user={uid:"c",email:"c@example.com",emailVerified:true};data.prof
  assert.match(run('bookingCard(moved)'),/New home/);assert.match(run('bookingCard(moved)'),/under review/);
  // Alternate destination at checkout does not overwrite existing profile.
  ctx.alt=original[3];await run('seedBookingProfile(alt)');assert.equal(docs.get('profiles/c').address,next.address);
+ // Older booking already missed by a previous profile save can be explicitly moved.
+ ctx.confirm=()=>true;ctx.savedProfile=docs.get('profiles/c');run('data.profiles=[savedProfile]');
+ await run('useSavedAddress("alternate")');
+ assert.equal(docs.get('bookings/alternate').status,'requested');
+ assert.equal(docs.get('bookings/alternate').address,next.address);
  console.log('PASS: profile form propagation, atomic booking and driver stop, interrupted retry, exclusion rules, payment and history preservation, stale transport costs, alternate checkout');
 })().catch(e=>{console.error(e);process.exitCode=1});

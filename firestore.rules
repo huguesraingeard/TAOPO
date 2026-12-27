@@ -527,7 +527,7 @@ service cloud.firestore {
         let p = get(/databases/$(database)/documents/taopo_v3/app/profiles/$(request.auth.uid)).data;
         let stopPath = /databases/$(database)/documents/taopo_v3/app/driverStops/$(o.id);
         return o.uid == request.auth.uid && o.get('forMember','') == '' && o.status in ['requested','confirmed'] && scheduledFuture(o)
-          && ('previousAddress' in p) && sameAddress(o,p.previousAddress) && sameAddress(d,p)
+          && requiredPin(p) && sameAddress(d,p) && !sameAddress(o,p)
           && d.diff(o).affectedKeys().hasOnly(['address','area','landmark','floor','unitNumber','location','status','providerId','providerUid','providerName','helperResp','helperNote','updatedAt','history'])
           && d.status == 'requested' && d.providerId == '' && d.providerUid == '' && d.providerName == ''
           && d.get('helperResp','') == '' && d.get('helperNote','') == ''
