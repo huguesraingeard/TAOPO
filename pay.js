@@ -108,7 +108,7 @@ async function savePay(form){if(busy)return;const p=data.providers.find(x=>x.id=
 
 /* ---------- payslips (helpers and backoffice staff) ---------- */
 function slipRow(s){return`<a class="arow" href="#payslip/${e(s.id)}"><div><b>${isoLong(s.periodFrom)} – ${isoLong(s.periodTo)}</b><small>${e(s.no)} · ${t('paid','binayaran')} ${prettyDate(ymd(s.payDate))}${admin&&route[0]==='admin'?' · '+e(s.name):''}</small></div><div class="rt"><b>${m2(s.net)}</b><small>${s.emp==='employee'?t('payslip','payslip'):t('statement','statement')}</small></div></a>`}
-function mySlips(p){return(data.payslips||[]).filter(x=>x.providerId===p.id||x.providerUid===user?.uid).sort((a,b)=>b.payDate-a.payDate)}
+function mySlips(p){if(p.driverPreview)return[];return(data.payslips||[]).filter(x=>x.providerId===p.id||x.providerUid===user?.uid).sort((a,b)=>b.payDate-a.payDate)}
 function paySection(p,E){
   const L=mySlips(p),yr=manila().date.slice(0,4),Y=L.filter(x=>ymd(x.payDate).startsWith(yr)),emp=isEmp(p);
   let upDate,est=null;

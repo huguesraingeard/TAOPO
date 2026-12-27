@@ -24,6 +24,13 @@ assert.equal(run('transportFare(grab,{...b,status:"cancelled"}).estimate'),0);
 assert.equal(run('transportFare(grab,{...b,address:"new"}).estimate'),0);
 assert.equal(run('transportFinance([b]).actual'),170);
 assert.equal(run('driverAvailability(d,b)'), '');
+assert.match(run('transportPlanForm({...b,id:"new",providerId:""})'),/<option value="driver" selected>/);
+assert.match(run('transportPlanForm({...b,id:"new",providerId:""})'),/Grab \(company-funded fallback\)/);
+run('data.providers=[]');
+assert.match(run('transportPlanForm({...b,id:"new",providerId:""})'),/<option value="grab" selected>/);
+run('data.providers=[d]');
+assert.match(run('transportPlanForm(b)'),/<option value="grab" selected>/,'Keep the existing confirmed transport selection');
+
 assert.match(run('driverAvailability({...d,photoReviewed:false},b)'),/Photo review required/);
 assert.match(run('driverAvailability({...d,off:[b.date]},b)'),/Day off/);
 assert.match(run('driverAvailability({...d,from:10},b)'),/Outside shift/);

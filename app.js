@@ -6,7 +6,7 @@ const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 const RUSH_FEE=Number(C.rushFee)||1000, OPEN=8, LAST=18, TZ=C.timezone||'Asia/Manila', PATH=C.dataPath||'taopo_v3';
 const ICON={clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>',home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',check:'<path d="m5 12 5 5 9-10"/>',close:'<path d="M6 6l12 12M18 6 6 18"/>',pin:'<path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',heart:'<path d="M20.8 4.6a5 5 0 0 0-7.1 0L12 6.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 20.5l8.8-8.8a5 5 0 0 0 0-7.1z"/>',shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',back:'<path d="m15 5-7 7 7 7"/>',briefcase:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c.5-3.5 3-5 7-5s6.5 1.5 7 5M17 4.5a3.5 3.5 0 0 1 0 7M22 20c-.3-2.5-1.7-4-4-4.6"/>',star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'};
 const I=n=>`<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]||ICON.check}</svg>`;
-const VERSION='3.24.0',BUILD='27 Dec 2026';
+const VERSION='3.24.1',BUILD='28 Dec 2026';
 const money=v=>'₱'+Math.round(Number(v)||0).toLocaleString('en-PH');
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 function manila(d=new Date()){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).map(x=>[x.type,x.value]));return{date:`${p.year}-${p.month}-${p.day}`,hour:+p.hour,min:+p.minute}}
@@ -78,6 +78,11 @@ const ADMIN_TEST_ID='ADMIN1', ADMIN_TEST_EMAIL='hugues.raingeard@gmail.com';
 const adminTestOwner=()=>!!(LIVE&&admin&&user?.emailVerified&&(user.email||'').toLowerCase()===ADMIN_TEST_EMAIL);
 const isTestProvider=p=>p?.id===ADMIN_TEST_ID;
 const myTestProvider=()=>adminTestOwner()?data.myProv.find(p=>isTestProvider(p)&&p.uid===user.uid):null;
+// Read-only driver preview; never store a pretend driver or change ADMIN1's real helper role.
+const adminDriverPreview=()=>adminTestOwner()&&route[0]==='driver-preview';
+const adminDriverProfile=()=>adminTestOwner()?{id:ADMIN_TEST_ID,name:'ADMIN1 · Driver',driverPreview:true,kind:'backoffice',role:'driver',emp:'employee',days:['Mon','Tue','Wed','Thu','Fri','Sat'],from:8,to:18,areas:[],skills:[],active:true,verified:true,phone:'',off:[],offHrs:[]}:null;
+const driverPreviewTab=()=>['driver','pay','avail','me'].includes(filt.previewTab)?filt.previewTab:'driver';
+function openAdminDriverPreview(){if(!adminTestOwner())return;filt.previewTab='driver';filt.routeDate=manila().date;go('driver-preview')}
 const staffPhotoValid=v=>typeof v==='string'&&v.length<=60000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(v);
 const staffPhotoReady=p=>!!p&&(isTestProvider(p)||(staffPhotoValid(p.photo)&&p.photoReviewed===true));
 const staffPhotoFormBusy=f=>!!f.querySelector('#photoIn')?.dataset.checking;
@@ -134,14 +139,15 @@ function softRender(){clearTimeout(refreshT);refreshT=setTimeout(()=>{if(!$('#di
 /* ---------- chrome ---------- */
 const logo=`<a class="brand" href="#home" aria-label="Tao Po"><img src="assets/brand.svg" alt=""><span>Tao <em>Po</em></span></a>`;
 const isHelperUser=()=>LIVE&&!!user&&!!data.myProv[0];
-const helperMode=()=>isHelperUser()&&(admin?ui.view==='helper':ui.view!=='customer')&&route[0]!=='admin';
+const helperMode=()=>isHelperUser()&&(admin?ui.view==='helper':ui.view!=='customer')&&!['admin','driver-preview'].includes(route[0]);
 const myPayouts=()=>admin?data.payouts.filter(x=>x.providerUid===user?.uid):data.payouts,myMsgs=()=>admin?data.messages.filter(x=>x.uid===user?.uid):data.messages;
 const modeBar=()=>{if(!isHelperUser()||route[0]==='admin')return'';const hm=helperMode();return`<div class="modebar wrap"><div class="seg" role="group" aria-label="${t('Switch view','Palitan ang view')}"><button class="${hm?'on':''}" data-act="view" data-id="helper" ${hm?'aria-pressed="true"':'aria-pressed="false"'}>${I('briefcase')} ${isDriver(data.myProv[0])?t('Driver','Driver'):isBO(data.myProv[0])?t('Staff','Staff'):t('Helper','Helper')}</button><button class="${hm?'':'on'}" data-act="view" data-id="customer" ${hm?'aria-pressed="false"':'aria-pressed="true"'}>${I('user')} ${t('Customer','Customer')}</button></div></div>`};
 function header(){
   const a=route[0];
-  if(helperMode()){
-    $('#header').innerHTML=`<div class="bar"><div class="wrap barin">${logo}<span class="sp"></span><button class="lang" data-act="lang" aria-label="Language">${ui.lang==='fil'?'FIL':'EN'}<small>${ui.lang==='fil'?'EN':'FIL'}</small></button>${admin?`<a class="pill dark" href="#admin">${t('Console','Console')}</a>`:''}<button class="pill acct" data-act="htab" data-id="me" aria-label="${t('My profile','Aking profile')}">${I('user')}<span>${e((data.myProv[0]?.name||'').split(' ')[0].slice(0,12))}</span></button></div>${modeBar()}</div>`;
-    const BOp=isBO(data.myProv[0]),dp=data.myProv[0],ht=filt.ht||(isDriver(dp)?'driver':BOp?'pay':'jobs'),bn=(k,l,i)=>`<button class="${ht===k?'on':''}" data-act="htab" data-id="${k}" ${ht===k?'aria-current="page"':''}>${I(i)}<span>${l}</span></button>`;
+  if(helperMode()||adminDriverPreview()){
+    const dp=adminDriverPreview()?adminDriverProfile():data.myProv[0];
+    $('#header').innerHTML=`<div class="bar"><div class="wrap barin">${logo}<span class="sp"></span><button class="lang" data-act="lang" aria-label="Language">${ui.lang==='fil'?'FIL':'EN'}<small>${ui.lang==='fil'?'EN':'FIL'}</small></button>${admin?`<a class="pill dark" href="#admin">${t('Console','Console')}</a>`:''}<button class="pill acct" data-act="htab" data-id="me" aria-label="${t('My profile','Aking profile')}">${I('user')}<span>${e((dp?.name||'').split(' ')[0].slice(0,12))}</span></button></div>${adminDriverPreview()?'':modeBar()}</div>`;
+    const BOp=isBO(dp),ht=(dp.driverPreview?driverPreviewTab():filt.ht)||(isDriver(dp)?'driver':BOp?'pay':'jobs'),bn=(k,l,i)=>`<button class="${ht===k?'on':''}" data-act="htab" data-id="${k}" ${ht===k?'aria-current="page"':''}>${I(i)}<span>${l}</span></button>`;
     $('#bottom').innerHTML=BOp?(isDriver(dp)?bn('driver',t('Itinerary','Itinerary'),'pin'):'')+bn('pay',t('My pay','Sweldo'),'wallet')+bn('avail',t('Schedule','Schedule'),'clock')+bn('me',t('Profile','Profile'),'user'):bn('jobs',t('Dashboard','Dashboard'),'cal')+bn('avail',t('Availability','Availability'),'clock')+bn('earn',t('Earnings','Kita'),'wallet')+bn('tips',t('Tips','Tips'),'heart')+bn('me',t('Profile','Profile'),'user')+(adminTestOwner()&&isTestProvider(dp)?bn('driver',t('Driver','Driver'),'pin'):'');return}
   $('#header').innerHTML=`<div class="bar"><div class="wrap barin">${logo}<button class="areabtn" data-act="area" aria-label="${t('Change area','Palitan ang lugar')}">${I('pin')}<span>${e(ui.area)}</span></button><nav class="dnav" aria-label="Main"><a href="#services">${t('Services','Serbisyo')}</a><a href="#bookings">${t('Bookings','Bookings')}</a>${isHelperUser()?`<a href="#helper" data-act="view" data-id="helper">${t('Helper mode','Helper mode')}</a>`:`<a href="#helper">${t('Earn with us','Kumita sa amin')}</a>`}</nav><span class="sp"></span><button class="lang" data-act="lang" aria-label="Language">${ui.lang==='fil'?'FIL':'EN'}<small>${ui.lang==='fil'?'EN':'FIL'}</small></button>${admin?`<a class="pill dark" href="#admin">${t('Console','Console')}</a>`:''}${user&&LIVE?`<button class="pill acct" data-act="account" aria-label="${t('Account','Account')}">${I('user')}<span>${e((ui.contact.name||user.email||'').split(/[ @.]/)[0].slice(0,12))}</span></button>`:LIVE?`<button class="pill primary" data-act="signin">${t('Sign in','Mag-sign in')}</button>`:''}</div>${modeBar()}</div>`;
   const nl=(r,l,i)=>`<a href="#${r}" class="${a===r?'on':''}" ${a===r?'aria-current="page"':''}>${I(i)}<span>${l}</span></a>`;
@@ -395,7 +401,7 @@ function adminPage(){
   if(!admin)return`<div class="wrap page narrow">${empty(t('Authorised staff only','Para sa awtorisadong staff lang'),t('This account does not have operations access.','Walang operations access ang account na ito.'),`<a class="btn" href="#home">${t('Back to home','Bumalik sa home')}</a>`)}</div>`;
   const tabs=[['overview',t('Overview','Overview'),'chart'],['requests',t('Requests','Requests'),'list'],['calendar',t('Calendar','Calendar'),'cal'],['drivers',t('Drivers','Driver'),'pin'],['finance',t('Finance','Finance'),'chart'],['services',t('Services','Serbisyo'),'tag'],['helpers',t('Helpers','Helpers'),'users'],['chats',t('Chats','Chats'),'chat'],['coupons',t('Coupons','Coupons'),'tag'],['billing',t('Invoices','Invoices'),'list'],['payroll',t('Payroll','Payroll'),'wallet'],['apps',t('Applications','Applications'),'briefcase']];
   const newApps=data.applications.filter(a=>a.status==='new').length,newReq=data.bookings.filter(b=>b.status==='requested').length;
-  return`<div class="wrap page"><div class="vhead"><h1>${t('Operations','Operations')}</h1><div class="btnrow tight"><button class="btn sm light" data-act="view" data-id="customer">${t('Customer view','Customer view')}</button>${adminTestOwner()?`<button class="btn sm light" data-act="admin-test-helper">${t('Helper view · ADMIN1','Helper view · ADMIN1')}</button>`:data.myProv[0]?`<button class="btn sm light" data-act="view" data-id="helper">${t('Helper view','Helper view')}</button>`:''}</div></div><p class="ver">Tao Po v${VERSION} · ${BUILD}</p><div class="tabs scroll">${tabs.map(x=>`<button class="${tab===x[0]?'on':''}" data-act="tab" data-id="${x[0]}">${x[1]}${x[0]==='requests'&&newReq?` <i>${newReq}</i>`:''}${x[0]==='apps'&&newApps?` <i>${newApps}</i>`:''}${x[0]==='chats'&&unreadAll()?` <i>${unreadAll()}</i>`:''}</button>`).join('')}</div>${tab==='overview'?overview():tab==='requests'?requests():tab==='calendar'?calendarTab():tab==='drivers'?driversAdmin():tab==='finance'?financeTab():tab==='services'?servicesAdmin():tab==='helpers'?helpersAdmin():tab==='chats'?chatsAdmin():tab==='coupons'?couponsAdmin():tab==='billing'?billingTab():tab==='payroll'?payrollTab():appsAdmin()}</div>`}
+  return`<div class="wrap page"><div class="vhead"><h1>${t('Operations','Operations')}</h1><div class="btnrow tight"><button class="btn sm light" data-act="view" data-id="customer">${t('Customer view','Customer view')}</button>${adminTestOwner()?`<button class="btn sm light" data-act="admin-test-helper">${t('Helper view · ADMIN1','Helper view · ADMIN1')}</button><button class="btn sm light" data-act="admin-driver-preview">${t('Driver view · ADMIN1','Driver view · ADMIN1')}</button>`:data.myProv[0]?`<button class="btn sm light" data-act="view" data-id="helper">${t('Helper view','Helper view')}</button>`:''}</div></div><p class="ver">Tao Po v${VERSION} · ${BUILD}</p><div class="tabs scroll">${tabs.map(x=>`<button class="${tab===x[0]?'on':''}" data-act="tab" data-id="${x[0]}">${x[1]}${x[0]==='requests'&&newReq?` <i>${newReq}</i>`:''}${x[0]==='apps'&&newApps?` <i>${newApps}</i>`:''}${x[0]==='chats'&&unreadAll()?` <i>${unreadAll()}</i>`:''}</button>`).join('')}</div>${tab==='overview'?overview():tab==='requests'?requests():tab==='calendar'?calendarTab():tab==='drivers'?driversAdmin():tab==='finance'?financeTab():tab==='services'?servicesAdmin():tab==='helpers'?helpersAdmin():tab==='chats'?chatsAdmin():tab==='coupons'?couponsAdmin():tab==='billing'?billingTab():tab==='payroll'?payrollTab():appsAdmin()}</div>`}
 function overview(){
   const b=data.bookings,n=manila().date,sum=a=>a.reduce((x,y)=>x+(y.paidAmount||0),0);
   const stat=(l,v,s='')=>`<div class="stat"><small>${l}</small><b>${v}</b><span>${s}</span></div>`;
@@ -504,7 +510,7 @@ async function doPayout(pid){if(busy)return;const p=data.providers.find(x=>x.id=
   busy=true;try{await put('payouts',{id:uid(),providerId:p.id,providerUid:p.uid||'',providerName:p.name,bookingIds:E.pend.map(b=>b.id).slice(0,200),tipIds:E.pendT.map(x=>x.id).slice(0,200),jobs:E.pend.length,amount:E.payable,tips:E.payTips,cut,paidAt:Date.now(),note:''});closeD();toast(t('Payout recorded','Naitala ang bayad'));render()}catch(err){toast(safeError(err))}finally{busy=false}}
 function nextPayDay(){const n=manila().date,w=settings().payoutDay;for(let i=0;i<7;i++){const d=addDays(n,i);if(dowOf(d)===w)return d}return n}
 function helperDash(p){
-  const cut=settings().cut,jobs=data.jobs,E=earn(jobs,data.tipsIn,myPayouts(),cut),today=manila().date,tab=(()=>{const homeTab=isDriver(p)?'driver':isBO(p)?'pay':'jobs',x=filt.ht||homeTab;if(x==='driver')return driverViewAllowed(p)?x:homeTab;return isBO(p)&&!['pay','avail','me'].includes(x)?homeTab:x})(),home=isDriver(p)?'driver':isBO(p)?'pay':'jobs',live=jobs.filter(b=>b.status!=='cancelled');
+  const cut=settings().cut,jobs=p.driverPreview?[]:data.jobs,E=earn(jobs,p.driverPreview?[]:data.tipsIn,p.driverPreview?[]:myPayouts(),cut),today=manila().date,tab=(()=>{const homeTab=isDriver(p)?'driver':isBO(p)?'pay':'jobs',x=(p.driverPreview?driverPreviewTab():filt.ht)||homeTab;if(x==='driver')return driverViewAllowed(p)?x:homeTab;return isBO(p)&&!['pay','avail','me'].includes(x)?homeTab:x})(),home=isDriver(p)?'driver':isBO(p)?'pay':'jobs',live=jobs.filter(b=>b.status!=='cancelled');
   const rated=jobs.filter(b=>b.rating),avg=rated.length?(rated.reduce((x,y)=>x+y.rating,0)/rated.length).toFixed(1):'—',stat=(l,v,s='')=>`<div class="stat"><small>${l}</small><b>${v}</b><span>${s}</span></div>`;
   const monthKey=today.slice(0,7),monthEarn=E.done.filter(b=>b.date.startsWith(monthKey)).reduce((x,y)=>x+E.share(y),0)+data.tipsIn.filter(x=>ymd(x.createdAt).startsWith(monthKey)).reduce((x,y)=>x+y.amount,0);
   const upc=live.filter(b=>b.date>=today&&['requested','confirmed','in_progress'].includes(b.status));
@@ -529,7 +535,7 @@ function helperDash(p){
   if(tab==='me')body=helperProfile(p,E,avg,rated.length);
   if(tab!==home)body=`<button class="btn sm light backdash" data-act="htab" data-id="${home}">‹ ${isDriver(p)?t('Back to itinerary','Bumalik sa itinerary'):isBO(p)?t('Back to my pay','Bumalik sa sweldo ko'):t('Back to dashboard and calendar','Bumalik sa dashboard at kalendaryo')}</button>`+body;
   return`<div class="wrap page"><div class="hhead">${p.photo?`<img class="av big" src="${e(p.photo)}" alt="">`:`<span class="av big ph">${e((p.name||'?')[0])}</span>`}<div><h1>${e(p.name)}</h1><small>${p.blocked?t('On hold','Naka-hold'):p.active&&p.verified?(isBO(p)?t('Backoffice','Backoffice')+' · '+roleName(p.role):t('Active helper','Aktibong helper')):t('Paused. Contact our team.','Naka-pause. Kontakin ang team.')} · ${e(p.days.join(', '))} ${hourLabel(p.from)}–${hourLabel(p.to)}</small></div></div>
-  ${isTestProvider(p)?`<div class="note ok"><b>ADMIN1 · ${t('Private test helper','Pribadong test helper')}</b><br>${t('Only your own bookings can be assigned to this profile. Return to Console to switch back.','Sarili mong booking lang ang puwedeng italaga dito. Bumalik sa Console para magpalit.')}</div>`:''}
+  ${p.driverPreview?`<div class="note ok"><b>ADMIN1 · ${t('Private driver preview','Pribadong driver preview')}</b><br>${t('This is the real driver screen with test data. No dispatch, payroll or profile changes are made.','Ito ang driver screen na may test data. Walang mababagong assignment, payroll o profile.')} <a href="#admin">${t('Return to Console','Bumalik sa Console')}</a></div>`:isTestProvider(p)?`<div class="note ok"><b>ADMIN1 · ${t('Private test helper','Pribadong test helper')}</b><br>${t('Only your own bookings can be assigned to this profile. Return to Console to switch back.','Sarili mong booking lang ang puwedeng italaga dito. Bumalik sa Console para magpalit.')}</div>`:''}
   ${staffPhotoNotice(p)?`<div class="note err">${e(staffPhotoNotice(p))} <button class="btn sm light" data-act="htab" data-id="me">Update photo</button></div>`:''}
   ${p.blocked?`<div class="note err"><b>${t('Your account is on hold','Naka-hold ang account mo')}</b><br>${p.blockNote?e(p.blockNote)+'<br>':''}${t('Tao Po has paused your jobs. Message our team to sort it out.','Na-pause ng Tao Po ang mga trabaho mo. Mag-message sa team para maayos ito.')}<div class="btnrow tight" style="margin-top:8px"><button class="btn sm" data-act="hcontact" data-id="">${t('Message Tao Po','Mag-message sa Tao Po')}</button></div></div>`:''}
   ${tab==='jobs'?`${setupCard(p)}<div class="stats">${stat(t('Jobs done','Tapos na trabaho'),E.done.length,`${upc.length} ${t('upcoming','paparating')}`)}${stat(t('Earned this month','Kita ngayong buwan'),money(monthEarn),'')}${stat(t('Tips','Tips'),money(E.tipsAll),`${data.tipsIn.length}`)}</div>`:''}${body}</div>`}
@@ -627,7 +633,7 @@ async function resolveMsg(id){const m=data.messages.find(x=>x.id===id);if(!m||bu
 function setupCard(p){const miss=[!p.photo&&t('a profile photo','litrato'),!p.payoutAcct&&t('your payout account','payout account')].filter(Boolean);
   return miss.length?`<div class="note ok"><b>${t('Finish your profile','Tapusin ang profile')}</b><br>${t('Add','Idagdag ang')} ${miss.join(` ${t('and','at')} `)} ${t('so we can pay you.','para mabayaran ka namin.')} <button class="btn sm" data-act="htab" data-id="me">${t('Open profile','Buksan ang profile')}</button></div>`:''}
 function helperProfile(p,E,avg,nrev){
-  const a=data.applications.find(x=>x.uid===user.uid)||{};
+  const a=p.driverPreview?{}:data.applications.find(x=>x.uid===user.uid)||{};
   return`<form class="panel formgrid" data-form="hprofile" data-id="${e(p.id)}">${staffPhotoField(p)}
   ${field(t('Your name (customers see this)','Pangalan mo (nakikita ng customers)'),'name',p.name,'text','required minlength="2" maxlength="100" autocomplete="name"')}
   ${field(t('Mobile number','Mobile number'),'phone',p.phone,'tel','required minlength="7" maxlength="24" inputmode="tel"')}
@@ -797,21 +803,27 @@ function help(){show(t('Help','Tulong'),`<p>${t('Questions about a booking? Chat
 /* ---------- router ---------- */
 function render(){
   closePinMap();
-  if(admin)syncLinks();else claimProvider(false);
+  if(route[0]!=='driver-preview'){if(admin)syncLinks();else claimProvider(false)}
   header();const [r,a]=route;let h='';
   if(LIVE&&user&&ready&&!loaded.myProv&&!bootError){$('#main').innerHTML=`<div class="wrap page"><p class="hint">${t('Connecting…','Kumokonekta…')}</p></div>`;return}
-  if(r==='invoice')h=invoicePage(a);else if(r==='payslip')h=payslipPage(a);else if(helperMode())h=helperDash(data.myProv[0]);else if(r==='home')h=home();else if(r==='services')h=services();else if(r==='cat')h=services(a);else if(r==='svc')h=detail(a);else if(r==='book'){h=a==='details'?bookDetails():a==='pay'?bookPay():bookWhen()}else if(r==='done')h=bookDone(a);else if(r==='bookings')h=bookings();else if(r==='helper')h=helperPage();else if(r==='account')h=account();else if(r==='kapamilya')h=kapamilyaPage();else if(r==='admin')h=adminPage();else h=home();
+  if(r==='invoice')h=invoicePage(a);else if(r==='payslip')h=payslipPage(a);else if(r==='driver-preview')h=adminDriverPreview()?helperDash(adminDriverProfile()):`<div class="wrap page narrow">${empty(t('Authorised staff only','Para sa awtorisadong staff lang'),t('The private driver preview is for ADMIN1.','Para lang kay ADMIN1 ang preview.'),`<a class="btn" href="#home">${t('Back to home','Bumalik sa home')}</a>`)}</div>`;else if(helperMode())h=helperDash(data.myProv[0]);else if(r==='home')h=home();else if(r==='services')h=services();else if(r==='cat')h=services(a);else if(r==='svc')h=detail(a);else if(r==='book'){h=a==='details'?bookDetails():a==='pay'?bookPay():bookWhen()}else if(r==='done')h=bookDone(a);else if(r==='bookings')h=bookings();else if(r==='helper')h=helperPage();else if(r==='account')h=account();else if(r==='kapamilya')h=kapamilyaPage();else if(r==='admin')h=adminPage();else h=home();
   const warn=(bootError?`<div class="wrap"><div class="note err">${e(bootError)}</div></div>`:'')+(dataError?`<div class="wrap"><div class="note err">${e(dataError)}</div></div>`:'');
   $('#main').innerHTML=warn+(LIVE&&!ready&&!bootError?`<div class="wrap page"><p class="hint">${t('Connecting…','Kumokonekta…')}</p></div>`:h);
-  document.body.dataset.route=r==='invoice'||r==='payslip'?'doc':helperMode()?'helper':r;
+  document.body.dataset.route=r==='invoice'||r==='payslip'?'doc':helperMode()||adminDriverPreview()?'helper':r;
+  if(r==='driver-preview'){
+    // Preview shares the real layout, but no profile, account or payroll actions.
+    if(adminDriverPreview()){$$('#main form input,#main form select,#main form textarea,#main form button,#main [data-act]:not([data-act="htab"])').forEach(el=>{el.disabled=true});}
+    return;
+  }
   setTimeout(()=>{autoInvoice().catch(()=>{});autoPublish()},0);
 }
-function readRoute(){const h=location.hash.slice(1)||'home';route=h.split('/');if(!['home','services','cat','svc','book','done','bookings','helper','account','admin','kapamilya','invoice','payslip'].includes(route[0]))route=['home']}
+function readRoute(){const h=location.hash.slice(1)||'home';route=h.split('/');if(!['home','services','cat','svc','book','done','bookings','helper','account','admin','kapamilya','invoice','payslip','driver-preview'].includes(route[0]))route=['home']}
 let keepAt=false;
 window.addEventListener('hashchange',()=>{closeD();readRoute();if(route[0]==='account'&&!keepAt)filt.at='up';keepAt=false;render();window.scrollTo(0,0)});
 /* ---------- events ---------- */
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id,v=b.dataset.v;
+  if(adminDriverPreview()&&!['htab','lang'].includes(a)){ev.preventDefault();return}
   switch(a){
     case 'close':closeD();break;
     case 'lang':ui.lang=ui.lang==='fil'?'en':'fil';saveUI();document.documentElement.lang=ui.lang==='fil'?'fil':'en';render();break;
@@ -850,10 +862,11 @@ document.addEventListener('click',async ev=>{
     case 'unblockprov':setHold(id,{blocked:false,active:true,blockNote:''},t('Helper unblocked','Na-unblock ang helper'));break;
     case 'restoreprov':setHold(id,{removed:false,blocked:false,active:false,blockNote:''},t('Helper restored (paused)','Na-restore ang helper (naka-pause)'));break;
     case 'hnav':{const m=filt.hm||manila().date.slice(0,7),[Y,M]=m.split('-').map(Number),d=new Date(Date.UTC(Y,M-1+(+id),1));filt.hm=id==='0'?manila().date.slice(0,7):d.toISOString().slice(0,7);filt.hd=id==='0'?manila().date:'';render();break}
-    case 'htab':filt.ht=id;render();if(v)setTimeout(()=>document.getElementById(v)?.scrollIntoView({block:'start'}),0);break;
+    case 'htab':if(adminDriverPreview()){if(!['driver','pay','avail','me'].includes(id))break;filt.previewTab=id}else filt.ht=id;render();if(v)setTimeout(()=>document.getElementById(v)?.scrollIntoView({block:'start'}),0);break;
     case 'salary':salDialog(id);break;case 'issueinv':autoInvoice(true).then(render);break;case 'print':window.print();break;case 'goback':if(history.length>1)history.back();else go(admin?'admin':'home');break;case 'hcat':filt.hcat=id;render();break;
     case 'payout':payDialog(id);break;
     case 'admin-test-helper':await openAdminTestHelper();break;
+    case 'admin-driver-preview':openAdminDriverPreview();break;
     case 'view':if((id==='helper')===helperMode()&&route[0]!=='admin')break;ui.view=id;saveUI();if(id==='customer')go('home');else{filt.ht=isDriver(data.myProv[0])?'driver':'jobs';go('helper')}render();break;
     case 'jobaccept':respondJob(id,'accepted','');break;
     case 'jobdecline':show(t('Decline this job','Tanggihan ang trabaho'),`<form class="formgrid" data-form="decline" data-id="${e(id)}"><p class="hint">${t('Tell us why so we can find another helper quickly.','Sabihin kung bakit para makahanap kami agad ng ibang helper.')}</p><label class="field"><span>${t('Reason','Dahilan')}</span><textarea name="note" rows="3" maxlength="200" required></textarea></label><div id="ferr" class="note err" hidden></div><button class="btn block">${t('Decline job','Tanggihan')}</button></form>`);break;
@@ -911,7 +924,7 @@ document.addEventListener('click',async ev=>{
   }
 });
 document.addEventListener('submit',async ev=>{
-  const f=ev.target.closest('form[data-form]');if(!f)return;ev.preventDefault();const k=f.dataset.form;
+  const f=ev.target.closest('form[data-form]');if(!f)return;ev.preventDefault();if(adminDriverPreview())return;const k=f.dataset.form;
   if(k==='search'){search=new FormData(f).get('q')||'';go(route[0]==='cat'?'cat/'+route[1]:'services')}
   else if(k==='auth')doAuth(f,ev.submitter?.value||'signin');
   else if(k==='details'){const d=Object.fromEntries(new FormData(f));if(!confirmedPin(d)||!d.address.trim())return ferr2(t('Choose and confirm the exact map pin and address.','Piliin at kumpirmahin ang eksaktong pin at address.'));Object.assign(draft,{name:d.name,phone:d.phone,address:d.address,landmark:d.landmark,notes:d.notes,location:pinFormData(d),...addressParts(d)});go('book/pay')}

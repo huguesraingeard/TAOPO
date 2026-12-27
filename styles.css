@@ -211,3 +211,6 @@ button.chip span{display:inline;border:0;background:none;padding:0;border-radius
 .route-day{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.route-day label{display:grid;gap:3px;font-size:.8rem;font-weight:650;flex:1;min-width:135px}.route-day input{min-width:0;width:100%;padding:8px 10px}
 .route-list{display:grid;gap:10px;list-style:none;padding:0;margin:0}.route-stop{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start}.route-stop p{margin:5px 0;overflow-wrap:anywhere}.route-index{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:#e2efe9;color:#146c55;font-weight:800}.route-stop.done .route-index{background:#146c55;color:white}.route-stop.done{opacity:.78}.route-stop .btn{margin-right:6px}.route-stop .note.warn{border:1px solid #e8bd60;background:#fff7db;color:#825900}.route-panel .formgrid small{overflow-wrap:anywhere}
 .route-week{display:flex;align-items:center;gap:6px;min-width:0}.route-week .days{min-width:0;flex:1}.route-week .day{min-width:58px}
+
+/* The employee/helper dashboard has no desktop navigation bar. Keep its own tabs visible on iPad and desktop. */
+@media(min-width:760px){body[data-route=helper]{padding-bottom:calc(64px + env(safe-area-inset-bottom))}body[data-route=helper] #bottom{display:flex;position:fixed;background:#fff;border-top:1px solid var(--line)}}
