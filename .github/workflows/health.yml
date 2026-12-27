@@ -1,0 +1,22 @@
+name: Daily health snapshot
+# Dispatched by the daily Tao Po check (around 6am Dubai). Reads Firestore with the service account and writes
+# the snapshot ONLY to a private Google Drive file. Nothing from the data is printed here: this repo is public.
+on:
+  workflow_dispatch:
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Write service account key
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Snapshot to private Drive file
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          npm install --no-save --silent firebase-admin@13 google-auth-library@9
+          node tools/health.mjs
