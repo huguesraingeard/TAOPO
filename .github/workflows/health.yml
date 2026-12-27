@@ -1,0 +1,23 @@
+name: Daily health snapshot
+# Triggered by the 6am Dubai Claude check (gh workflow run). Read-only: no deploys, no writes.
+on:
+  workflow_dispatch:
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Write service account key
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Snapshot
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          npm install --no-save --silent firebase-admin@13
+          node tools/health.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: health, path: health.json, retention-days: 7 }
