@@ -14,7 +14,7 @@ service cloud.firestore {
         return admin() && request.auth.token.email is string && request.auth.token.email.lower() == 'hugues.raingeard@gmail.com';
       }
       function adminTestProfile(id, d) {
-        return id != 'ADMIN1' || (adminTestOwner() && d.uid == request.auth.uid && d.name == 'ADMIN1' && d.kind == 'individual');
+        return id != 'ADMIN1-DRIVER' && (id != 'ADMIN1' || (adminTestOwner() && d.uid == request.auth.uid && d.name == 'ADMIN1' && d.kind == 'individual'));
       }
       function str(v, n) { return v is string && v.size() <= n; }
       function amount(v) { return v is int && v >= 0 && v <= 1000000; }
@@ -88,7 +88,7 @@ service cloud.firestore {
         allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
         allow update: if signedIn() && resource.data.get('uid','') == request.auth.uid && adminTestProfile(id, request.resource.data) && helperEdit(resource.data, request.resource.data);
         // an approved applicant can switch on their own dashboard (doc id == their uid, copied from their approved application)
-        allow create: if signedIn() && id != 'ADMIN1' && id == request.auth.uid
+        allow create: if signedIn() && id != 'ADMIN1' && id != 'ADMIN1-DRIVER' && id == request.auth.uid
           && exists(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid))
           && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.status == 'approved'
           && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.uid == request.auth.uid
@@ -546,12 +546,19 @@ service cloud.firestore {
         return p.uid == uid && p.kind == 'backoffice' && p.get('role','') == 'driver'
           && p.active == true && p.verified == true && !p.get('blocked',false) && !p.get('removed',false);
       }
-      function dispatchDriverReady(id, uid) {
+      function realDispatchDriverReady(id, uid) {
         let p = get(/databases/$(database)/documents/taopo_v3/app/providers/$(id)).data;
-        return dispatchDriver(id, uid) && staffPhotoReady(p,id);
+        return p.uid == uid && p.kind == 'backoffice' && p.get('role','') == 'driver'
+          && p.active == true && p.verified == true && !p.get('blocked',false) && !p.get('removed',false)
+          && staffPhotoReady(p,id);
+      }
+      function dispatchDriverReady(id, uid, bookingUid) {
+        return id == 'ADMIN1-DRIVER'
+          ? (adminTestOwner() && uid == request.auth.uid && bookingUid == request.auth.uid)
+          : realDispatchDriverReady(id, uid);
       }
       function stopDriver(d) {
-        return signedIn() && d.driverUid == request.auth.uid && dispatchDriver(d.driverId,request.auth.uid);
+        return signedIn() && d.driverId != 'ADMIN1-DRIVER' && d.driverUid == request.auth.uid && dispatchDriver(d.driverId,request.auth.uid);
       }
       function stopBookingParty(id) {
         let b = get(/databases/$(database)/documents/taopo_v3/app/bookings/$(id)).data;
@@ -562,6 +569,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['id','driverId','driverUid','date','time','serviceName','helperName','address','area','location','floor','unitNumber','status','done','doneAt'])
           && d.keys().hasAll(['id','driverId','driverUid','date','time','serviceName','helperName','address','area','location','status','done','doneAt'])
           && d.id == id && str(d.driverId,100) && str(d.driverUid,128) && d.driverUid != ''
+          && (d.driverId != 'ADMIN1-DRIVER' || d.driverUid == b.uid)
           && b.providerId != '' && b.providerName != '' && b.status in ['requested','confirmed','in_progress','completed'] && b.get('helperResp','') != 'declined'
           && d.date == b.date && d.time == b.time && d.serviceName == b.serviceName && d.helperName == b.providerName
           && d.address == b.address && d.get('floor','') == b.get('floor','') && d.get('unitNumber','') == b.get('unitNumber','') && detailOK(d) && d.area == b.area && d.location == b.get('location',null)
@@ -592,11 +600,11 @@ service cloud.firestore {
         allow list: if admin() || stopDriver(resource.data);
         allow create: if admin() && stopData(request.resource.data,id)
           && request.resource.data.status in ['requested','confirmed','in_progress','completed'] && request.resource.data.done == false
-          && dispatchDriverReady(request.resource.data.driverId,request.resource.data.driverUid);
+          && dispatchDriverReady(request.resource.data.driverId,request.resource.data.driverUid,request.resource.data.driverUid);
         allow update: if (admin() && stopData(request.resource.data,id)
           && ((request.resource.data.driverId == resource.data.driverId && request.resource.data.driverUid == resource.data.driverUid)
             || (request.resource.data.status in ['requested','confirmed','in_progress','completed'] && request.resource.data.done == false
-              && dispatchDriverReady(request.resource.data.driverId,request.resource.data.driverUid))))
+              && dispatchDriverReady(request.resource.data.driverId,request.resource.data.driverUid,request.resource.data.driverUid))))
           || routeSync(resource.data,request.resource.data,id)
           || routeDropOff(resource.data,request.resource.data);
         allow delete: if admin() || (stopBookingParty(id) && noLongerDispatchable(id));
@@ -610,15 +618,16 @@ service cloud.firestore {
         return p.providerId == b.providerId && p.date == b.date && p.time == b.time
           && p.address == b.address && p.area == b.area && p.location == b.get('location',null);
       }
+      function transportStopMatches(p,b,s) {
+        return s.driverId == p.driverId && s.date == b.date && s.time == b.time
+          && s.helperName == b.providerName && s.status == b.status && s.address == b.address
+          && s.area == b.area && s.location == b.get('location',null)
+          && dispatchDriverReady(p.driverId,s.driverUid,b.uid);
+      }
       function transportDriverMatches(p,id,b) {
         let stopPath = /databases/$(database)/documents/taopo_v3/app/driverStops/$(id);
         return p.mode == 'driver'
-          ? (existsAfter(stopPath) && getAfter(stopPath).data.driverId == p.driverId
-            && getAfter(stopPath).data.date == b.date && getAfter(stopPath).data.time == b.time
-            && getAfter(stopPath).data.helperName == b.providerName && getAfter(stopPath).data.status == b.status
-            && getAfter(stopPath).data.address == b.address && getAfter(stopPath).data.area == b.area
-            && getAfter(stopPath).data.location == b.get('location',null)
-            && dispatchDriverReady(p.driverId,getAfter(stopPath).data.driverUid))
+          ? (existsAfter(stopPath) && transportStopMatches(p,b,getAfter(stopPath).data))
           : !existsAfter(stopPath);
       }
       function allocatedTransport(b) {

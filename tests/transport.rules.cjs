@@ -18,6 +18,22 @@ try{
  await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await setDoc(ref(db,'providers','helper'),provider('helper','h'));await setDoc(ref(db,'providers','driver'),provider('driver','d','driver','backoffice'));await setDoc(ref(db,'providers','unreviewed-driver'),{...provider('unreviewed-driver','ud','driver','backoffice'),photoReviewed:false});await setDoc(ref(db,'providers','unreviewed-helper'),{...provider('unreviewed-helper','uh'),photoReviewed:false});for(const id of ['driver-job','grab-job','legacy','photo-driver-job','photo-helper-job'])await setDoc(ref(db,'bookings',id),booking(id,id==='legacy'?'helper':''))});
  const pd=assign(await getB(admin,'photo-driver-job'));let blocked=writeBatch(admin);blocked.set(ref(admin,'bookings',pd.id),pd);blocked.set(ref(admin,'transportPlans',pd.id),{...plan(pd),driverId:'unreviewed-driver'});blocked.set(ref(admin,'driverStops',pd.id),{...stop(pd),driverId:'unreviewed-driver',driverUid:'ud'});await assertFails(blocked.commit());
  const ph={...assign(await getB(admin,'photo-helper-job')),providerId:'unreviewed-helper',providerUid:'uh',providerName:'unreviewed-helper'};blocked=writeBatch(admin);blocked.set(ref(admin,'bookings',ph.id),ph);blocked.set(ref(admin,'transportPlans',ph.id),plan(ph,'grab'));await assertFails(blocked.commit());
+ // ADMIN1 is a virtual driver, available only to the verified owner for their own booking.
+ const staff=auth('staff','staff@example.com',true);
+ await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();for(const id of ['owner-test','other-test','wrong-uid','other-admin','customer-test'])await setDoc(ref(db,'bookings',id),{...booking(id),uid:id==='other-test'||id==='customer-test'?'c':'a'});});
+ const testAssign=async(db,id,driverUid='a')=>{const b=assign(await getB(db,id)),batch=writeBatch(db);batch.set(ref(db,'bookings',id),b);batch.set(ref(db,'transportPlans',id),{...plan(b),driverId:'ADMIN1-DRIVER'});batch.set(ref(db,'driverStops',id),{...stop(b),driverId:'ADMIN1-DRIVER',driverUid});return batch.commit()};
+ await assertFails(testAssign(admin,'other-test'));
+ await assertFails(testAssign(admin,'wrong-uid','d'));
+ await assertFails(testAssign(staff,'other-admin'));
+ await assertFails(testAssign(cust,'customer-test','c'));
+ await assertFails(setDoc(ref(admin,'providers','ADMIN1-DRIVER'),provider('ADMIN1-DRIVER','a','driver','backoffice')));
+ await assertSucceeds(testAssign(admin,'owner-test'));
+ const testStop=(await getDoc(ref(admin,'driverStops','owner-test'))).data();
+ assert.equal(testStop.driverId,'ADMIN1-DRIVER');assert.equal(testStop.driverUid,'a');
+ await assertFails(getDoc(ref(driver,'driverStops','owner-test')));
+ await assertFails(getDoc(ref(cust,'driverStops','owner-test')));
+ await assertFails(getDocs(query(col(driver,'driverStops'),where('driverId','==','ADMIN1-DRIVER'),where('driverUid','==','a'))));
+ await assertFails(updateDoc(ref(helper,'driverStops','owner-test'),{driverUid:'h'}));
  const b=assign(await getB(admin,'driver-job'));
  await assertFails(setDoc(ref(admin,'bookings',b.id),b));
  let batch=writeBatch(admin);batch.set(ref(admin,'bookings',b.id),b);batch.set(ref(admin,'transportPlans',b.id),plan(b));await assertFails(batch.commit());
