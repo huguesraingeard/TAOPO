@@ -49,14 +49,36 @@ service cloud.firestore {
       }
 
       // ---- helpers (providers): staff only
+      // Shape only: client face screening is not a security boundary. Staff must review identity/photo.
+      function staffPhotoValid(v) {
+        return str(v,60000) && v.matches('^data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+={0,2}$');
+      }
+      function staffPhotoReady(d, id) {
+        return id == 'ADMIN1' || (staffPhotoValid(d.get('photo','')) && d.get('photoReviewed',false) == true);
+      }
+      function staffPhotoAdminWrite(d, id) {
+        return d.get('photoReviewed',false) is bool
+          && (id == 'ADMIN1' || d.get('photo','') == '' || staffPhotoValid(d.get('photo',''))
+              || (resource != null && d.get('photo','') == resource.data.get('photo','')))
+          && (!d.get('photoReviewed',false) || staffPhotoReady(d,id))
+          && (staffPhotoReady(d,id) || (!d.active && !d.verified)
+              || (resource != null && d.active == resource.data.active && d.verified == resource.data.verified
+                  && d.get('photo','') == resource.data.get('photo','')
+                  && d.get('photoReviewed',false) == resource.data.get('photoReviewed',false))
+              || (resource != null && (!d.active || resource.data.active) && (!d.verified || resource.data.verified)
+                  && d.get('photo','') == resource.data.get('photo','')
+                  && d.get('photoReviewed',false) == resource.data.get('photoReviewed',false)));
+      }
       function helperEdit(o, d) {
-        return d.diff(o).affectedKeys().hasOnly(['name','phone','photo','days','from','to','areas','rush','payout','payoutAcct','off','offHrs','tin','sss','phic','hdmf','addr'])
+        return d.diff(o).affectedKeys().hasOnly(['name','phone','photo','photoReviewed','days','from','to','areas','rush','payout','payoutAcct','off','offHrs','tin','sss','phic','hdmf','addr'])
           && str(d.get('tin',''),20) && str(d.get('sss',''),20) && str(d.get('phic',''),20) && str(d.get('hdmf',''),20) && str(d.get('addr',''),200)
           && (o.get('emp','freelance') != 'employee' || !d.diff(o).affectedKeys().hasAny(['days','from','to','off','offHrs']))
           && str(d.name,100) && d.name.size() >= 2
           && d.get('off',[]) is list && d.get('off',[]).size() <= 150
           && d.get('offHrs',[]) is list && d.get('offHrs',[]).size() <= 150
           && str(d.phone,24) && d.phone.size() >= 7 && str(d.get('photo',''),60000)
+          && ((d.get('photo','') == o.get('photo','') && d.get('photoReviewed',false) == o.get('photoReviewed',false))
+              || (staffPhotoValid(d.get('photo','')) && d.get('photoReviewed',false) == false))
           && d.areas is list && d.areas.size() >= (o.get('kind','') == 'backoffice' ? 0 : 1) && d.areas.size() <= 11 && d.days is list && d.days.size() >= 1 && d.days.size() <= 7
           && hour(d.from) && hour(d.to) && d.to > d.from && d.rush is bool
           && d.get('payout','') in ['','GCash','Maya','BDO','BPI','Metrobank','Landbank','UnionBank','Security Bank','Other bank']
@@ -70,7 +92,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid))
           && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.status == 'approved'
           && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.uid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','role','photo','uid','payout','payoutAcct','active','verified'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','role','photo','photoReviewed','uid','payout','payoutAcct','active','verified'])
           && request.resource.data.id == id && request.resource.data.uid == request.auth.uid
           && request.resource.data.kind in ['individual','business','backoffice']
           && request.resource.data.get('emp','freelance') == (request.resource.data.kind == 'backoffice' ? 'employee' : 'freelance') && request.resource.data.get('role','') == '' && request.resource.data.active == true && request.resource.data.verified == true
@@ -80,10 +102,13 @@ service cloud.firestore {
           && request.resource.data.days is list && request.resource.data.days.size() <= 7
           && hour(request.resource.data.from) && hour(request.resource.data.to)
           && request.resource.data.rush is bool
-          && str(request.resource.data.get('photo',''),60000) && str(request.resource.data.get('payout',''),20) && str(request.resource.data.get('payoutAcct',''),40);
+          && staffPhotoReady(request.resource.data,id)
+          && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.get('photoReviewed',false) == true
+          && request.resource.data.photo == get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.photo
+          && str(request.resource.data.get('payout',''),20) && str(request.resource.data.get('payoutAcct',''),40);
         allow create, update: if admin() && adminTestProfile(id, request.resource.data)
           && (id != 'ADMIN1' || resource == null || resource.data.uid == request.auth.uid)
-          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','role','rolePref','salary','empNo','hired','tin','sss','phic','hdmf','addr','photo','uid','payout','payoutAcct','active','verified','off','offHrs','blocked','blockNote','removed'])
+          && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','role','rolePref','salary','empNo','hired','tin','sss','phic','hdmf','addr','photo','photoReviewed','uid','payout','payoutAcct','active','verified','off','offHrs','blocked','blockNote','removed'])
           && (!('salary' in request.resource.data) || (request.resource.data.salary is int && request.resource.data.salary >= 0 && request.resource.data.salary <= 10000000))
           && request.resource.data.get('emp','freelance') in ['employee','freelance']
           && (!('off' in request.resource.data) || (request.resource.data.off is list && request.resource.data.off.size() <= 150))
@@ -91,7 +116,7 @@ service cloud.firestore {
           && (!('blocked' in request.resource.data) || request.resource.data.blocked is bool)
           && (!('removed' in request.resource.data) || request.resource.data.removed is bool)
           && (!('blockNote' in request.resource.data) || str(request.resource.data.blockNote,200))
-          && (!('photo' in request.resource.data) || str(request.resource.data.photo,60000))
+          && staffPhotoAdminWrite(request.resource.data,id)
           && (!('uid' in request.resource.data) || str(request.resource.data.uid,64))
           && (!('payout' in request.resource.data) || str(request.resource.data.payout,20))
           && (!('payoutAcct' in request.resource.data) || str(request.resource.data.payoutAcct,40))
@@ -260,14 +285,15 @@ service cloud.firestore {
           && d.payout in ['GCash','Maya','BDO','BPI','Metrobank','Landbank','UnionBank','Security Bank','Other bank']
           && str(d.idType,40) && str(d.exp,10) && str(d.bizName,100) && str(d.bizType,10) && str(d.regNo,40)
           && d.workers is int && d.workers >= 0 && d.workers <= 500
-          && str(d.photo,60000) && d.photo.matches('^data:image/jpeg;base64,.+') && d.status == 'new' && d.reviewNote == '' && nowOk(d.createdAt);
+          && staffPhotoValid(d.photo) && d.status == 'new' && d.reviewNote == '' && nowOk(d.createdAt);
       }
       match /applications/{id} {
         allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
         allow create: if signedIn() && appCreate(request.resource.data, id);
         allow update: if admin()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewNote','reviewedAt'])
-          && request.resource.data.status in ['new','approved','rejected'] && str(request.resource.data.reviewNote,300);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewNote','reviewedAt','photoReviewed'])
+          && request.resource.data.status in ['new','approved','rejected'] && str(request.resource.data.reviewNote,300)
+          && (request.resource.data.status != 'approved' || (staffPhotoValid(request.resource.data.photo) && request.resource.data.get('photoReviewed',false) == true));
         allow delete: if false;
       }
 
@@ -395,7 +421,7 @@ service cloud.firestore {
       }
       function providerOK(id) {
         let p = get(/databases/$(database)/documents/taopo_v3/app/providers/$(id)).data;
-        return p.active == true && p.verified == true && p.kind != 'backoffice';
+        return p.active == true && p.verified == true && p.kind != 'backoffice' && staffPhotoReady(p,id);
       }
       function providerUidOf(id) {
         return get(/databases/$(database)/documents/taopo_v3/app/providers/$(id)).data.get('uid','');
@@ -415,6 +441,7 @@ service cloud.firestore {
               && d.area in areas() && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7 && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100)))
           && validTransition(o.status, d.status) && str(d.providerId,100) && str(d.providerName,100)
           && (d.providerId == '' || d.providerId == o.providerId || providerOK(d.providerId))
+          && (d.providerId == '' || d.providerId == o.providerId || d.status == 'cancelled' || allocatedTransport(d))
           && (d.providerId != 'ADMIN1' || (adminTestOwner() && o.uid == request.auth.uid && providerUidOf('ADMIN1') == request.auth.uid))
           && d.get('providerUid','') == (d.providerId == '' ? '' : providerUidOf(d.providerId))
           && (d.providerId == o.providerId || !(d.get('helperResp','') in ['accepted','declined']))
@@ -479,6 +506,10 @@ service cloud.firestore {
         return p.uid == uid && p.kind == 'backoffice' && p.get('role','') == 'driver'
           && p.active == true && p.verified == true && !p.get('blocked',false) && !p.get('removed',false);
       }
+      function dispatchDriverReady(id, uid) {
+        let p = get(/databases/$(database)/documents/taopo_v3/app/providers/$(id)).data;
+        return dispatchDriver(id, uid) && staffPhotoReady(p,id);
+      }
       function stopDriver(d) {
         return signedIn() && d.driverUid == request.auth.uid && dispatchDriver(d.driverId,request.auth.uid);
       }
@@ -491,7 +522,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['id','driverId','driverUid','date','time','serviceName','helperName','address','area','location','floor','unitNumber','status','done','doneAt'])
           && d.keys().hasAll(['id','driverId','driverUid','date','time','serviceName','helperName','address','area','location','status','done','doneAt'])
           && d.id == id && str(d.driverId,100) && str(d.driverUid,128) && d.driverUid != ''
-          && b.providerId != '' && b.providerName != '' && b.status in ['confirmed','in_progress','completed']
+          && b.providerId != '' && b.providerName != '' && b.status in ['requested','confirmed','in_progress','completed'] && b.get('helperResp','') != 'declined'
           && d.date == b.date && d.time == b.time && d.serviceName == b.serviceName && d.helperName == b.providerName
           && d.address == b.address && d.get('floor','') == b.get('floor','') && d.get('unitNumber','') == b.get('unitNumber','') && detailOK(d) && d.area == b.area && d.location == b.get('location',null)
           && d.status == b.status && pinOK(d) && d.done is bool && d.doneAt is int
@@ -503,32 +534,84 @@ service cloud.firestore {
         let next = getAfter(path).data;
         let changed = next.diff(old).affectedKeys();
         return stopBookingParty(id) && d.driverId == o.driverId && d.driverUid == o.driverUid
-          && changed.hasAny(['date','time','address','floor','unitNumber','area','location','providerName','status','serviceName','providerId'])
+          && changed.hasAny(['date','time','address','floor','unitNumber','area','location','providerName','status','serviceName','providerId','helperResp'])
           && (d.done == o.done && d.doneAt == o.doneAt || (d.done == false && d.doneAt == 0
             && changed.hasAny(['date','time','address','floor','unitNumber','area','location','providerName'])))
           && stopData(d,id);
       }
       function routeDropOff(o,d) {
-        return stopDriver(o) && d.diff(o).affectedKeys().hasOnly(['done','doneAt'])
+        return stopDriver(o) && o.status in ['confirmed','in_progress'] && d.diff(o).affectedKeys().hasOnly(['done','doneAt'])
           && d.done is bool && d.doneAt is int && (d.done ? nowOk(d.doneAt) : d.doneAt == 0);
       }
       function noLongerDispatchable(id) {
         let b=getAfter(/databases/$(database)/documents/taopo_v3/app/bookings/$(id)).data;
-        return !(b.status in ['confirmed','in_progress','completed']) || b.providerId == '' || b.providerName == '';
+        return !(b.status in ['requested','confirmed','in_progress','completed'] && b.get('helperResp','') != 'declined') || b.providerId == '' || b.providerName == '';
       }
       match /driverStops/{id} {
         allow get: if admin() || stopBookingParty(id) || stopDriver(resource.data);
         allow list: if admin() || stopDriver(resource.data);
         allow create: if admin() && stopData(request.resource.data,id)
-          && request.resource.data.status in ['confirmed','in_progress'] && request.resource.data.done == false
-          && dispatchDriver(request.resource.data.driverId,request.resource.data.driverUid);
+          && request.resource.data.status in ['requested','confirmed','in_progress','completed'] && request.resource.data.done == false
+          && dispatchDriverReady(request.resource.data.driverId,request.resource.data.driverUid);
         allow update: if (admin() && stopData(request.resource.data,id)
           && ((request.resource.data.driverId == resource.data.driverId && request.resource.data.driverUid == resource.data.driverUid)
-            || (request.resource.data.status in ['confirmed','in_progress'] && request.resource.data.done == false
-              && dispatchDriver(request.resource.data.driverId,request.resource.data.driverUid))))
+            || (request.resource.data.status in ['requested','confirmed','in_progress','completed'] && request.resource.data.done == false
+              && dispatchDriverReady(request.resource.data.driverId,request.resource.data.driverUid))))
           || routeSync(resource.data,request.resource.data,id)
           || routeDropOff(resource.data,request.resource.data);
         allow delete: if admin() || (stopBookingParty(id) && noLongerDispatchable(id));
+      }
+
+      // Transport costs are strictly admin-only and never ride on shared booking/driver records.
+      function nullableMoney(v) { return v == null || (v is int && v >= 0 && v <= 100000); }
+      function nullableKm(v) { return v == null || (v is number && v >= 0 && v <= 300); }
+      function nullableMinutes(v) { return v == null || (v is int && v >= 0 && v <= 1440); }
+      function transportMatches(p,b) {
+        return p.providerId == b.providerId && p.date == b.date && p.time == b.time
+          && p.address == b.address && p.area == b.area && p.location == b.get('location',null);
+      }
+      function transportDriverMatches(p,id,b) {
+        let stopPath = /databases/$(database)/documents/taopo_v3/app/driverStops/$(id);
+        return p.mode == 'driver'
+          ? (existsAfter(stopPath) && getAfter(stopPath).data.driverId == p.driverId
+            && getAfter(stopPath).data.date == b.date && getAfter(stopPath).data.time == b.time
+            && getAfter(stopPath).data.helperName == b.providerName && getAfter(stopPath).data.status == b.status
+            && getAfter(stopPath).data.address == b.address && getAfter(stopPath).data.area == b.area
+            && getAfter(stopPath).data.location == b.get('location',null)
+            && dispatchDriverReady(p.driverId,getAfter(stopPath).data.driverUid))
+          : !existsAfter(stopPath);
+      }
+      function allocatedTransport(b) {
+        let p = getAfter(/databases/$(database)/documents/taopo_v3/app/transportPlans/$(b.id)).data;
+        return transportMatches(p,b) && transportDriverMatches(p,b.id,b);
+      }
+      function transportShape(d,id) {
+        return d.keys().hasOnly(['id','providerId','date','time','address','area','location','mode','driverId','kmOut','kmBack','minOut','minBack','estimateOut','estimateBack','quoteOut','quoteBack','actualOut','actualBack','updatedAt'])
+          && d.keys().hasAll(['id','providerId','date','time','address','area','location','mode','driverId','kmOut','kmBack','minOut','minBack','estimateOut','estimateBack','quoteOut','quoteBack','actualOut','actualBack','updatedAt'])
+          && d.id == id && str(d.providerId,100) && d.providerId != '' && str(d.date,10) && str(d.time,5)
+          && str(d.address,250) && d.area in areas() && pinOK(d) && nowOk(d.updatedAt)
+          && d.mode in ['driver','grab'] && str(d.driverId,100)
+          && nullableKm(d.kmOut) && nullableKm(d.kmBack) && nullableMinutes(d.minOut) && nullableMinutes(d.minBack)
+          && nullableMoney(d.estimateOut) && nullableMoney(d.estimateBack) && nullableMoney(d.quoteOut) && nullableMoney(d.quoteBack)
+          && nullableMoney(d.actualOut) && nullableMoney(d.actualBack)
+          && (d.mode == 'driver' ? (d.driverId != '' && d.estimateOut == null && d.estimateBack == null)
+            : (d.driverId == '' && (d.estimateOut != null || d.actualOut != null) && (d.estimateBack != null || d.actualBack != null)));
+      }
+      function transportAllocation(d,id) {
+        let b = getAfter(/databases/$(database)/documents/taopo_v3/app/bookings/$(id)).data;
+        return transportShape(d,id) && transportMatches(d,b)
+          && b.status in ['requested','confirmed','in_progress','completed'] && b.get('helperResp','') != 'declined'
+          && transportDriverMatches(d,id,b);
+      }
+      function transportExpenseOnly(o,d,id) {
+        return transportShape(d,id) && d.diff(o).affectedKeys().hasOnly(['actualOut','actualBack','updatedAt']);
+      }
+      match /transportPlans/{id} {
+        allow read: if admin();
+        allow create: if admin() && transportAllocation(request.resource.data,id);
+        allow update: if admin() && request.resource.data.updatedAt > resource.data.updatedAt
+          && (transportAllocation(request.resource.data,id) || transportExpenseOnly(resource.data,request.resource.data,id));
+        allow delete: if false;
       }
 
       match /bookings/{id} {
