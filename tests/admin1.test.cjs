@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const ctx = vm.createContext({window:{TAOPO_CONFIG:{live:true,admins:['hugues.raingeard@gmail.com']},addEventListener(){}},document:{addEventListener(){},documentElement:{},querySelector(){return {innerHTML:'',classList:{add(){},remove(){}}}}},localStorage:{getItem(){return null},setItem(){}},location:{hash:'#admin'},console, setTimeout(){},clearTimeout(){}});
+const ctx = vm.createContext({window:{TAOPO_CONFIG:{live:true,admins:['hugues.raingeard@gmail.com']},addEventListener(){}},document:{addEventListener(){},documentElement:{},querySelector(){return {innerHTML:'',classList:{add(){},remove(){}}}}},localStorage:{getItem(){return null},setItem(){}},location:{hash:'#admin'},console, setTimeout(){},clearTimeout(){},setInterval(){}});
 for(const f of ['data.js','pay.js','rec.js','app.js']){
  let code=fs.readFileSync(path.join(root,f),'utf8');
  if(f==='app.js')code=code.replace('const go=r=>','let go=r=>').replace('readRoute();boot();if(!LIVE)render();','readRoute();').replace("if('serviceWorker' in navigator&&location.protocol==='https:')","if(false)");
