@@ -201,15 +201,34 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // ---- profiles: each customer edits their own details
+      // A location-change marker contains exactly the previous saved address;
+      // it cannot be invented or replaced by a client while a relocation is pending.
+      function sameAddress(a,b) {
+        return a.get('address','') == b.get('address','') && a.get('area','') == b.get('area','')
+          && a.get('landmark','') == b.get('landmark','') && a.get('floor','') == b.get('floor','')
+          && a.get('unitNumber','') == b.get('unitNumber','') && a.get('location',null) == b.get('location',null);
+      }
+      function addressMarker(d) {
+        return d is map && d.keys().hasOnly(['address','area','landmark','floor','unitNumber','location'])
+          && d.keys().hasAll(['address','area','landmark','floor','unitNumber','location'])
+          && str(d.address,250) && str(d.area,40) && str(d.landmark,100) && detailOK(d) && pinOK(d);
+      }
+      function profileShape(d,id) {
+        return d.keys().hasOnly(['id','uid','name','phone','address','landmark','area','location','floor','unitNumber','updatedAt','previousAddress'])
+          && d.id == id && d.uid == request.auth.uid
+          && str(d.name,100) && str(d.phone,24) && str(d.address,250) && str(d.landmark,100) && d.area in areas()
+          && requiredPin(d) && detailOK(d) && d.address.size() > 0 && d.updatedAt is int;
+      }
+      function profileUpdate(o,d) {
+        return (sameAddress(o,d) && (!('previousAddress' in d) || d.previousAddress == o.get('previousAddress',null)))
+          || (!sameAddress(o,d) && !('previousAddress' in o) && ('previousAddress' in d)
+              && addressMarker(d.previousAddress) && sameAddress(o,d.previousAddress));
+      }
       match /profiles/{id} {
-        allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
-        allow create, update: if signedIn() && id == request.auth.uid
-          && request.resource.data.keys().hasOnly(['id','uid','name','phone','address','landmark','area','location','floor','unitNumber','updatedAt'])
-          && request.resource.data.id == id && request.resource.data.uid == request.auth.uid
-          && str(request.resource.data.name,100) && str(request.resource.data.phone,24) && str(request.resource.data.address,250)
-          && str(request.resource.data.landmark,100) && request.resource.data.area in areas()
-          && requiredPin(request.resource.data) && detailOK(request.resource.data) && request.resource.data.address.size() > 0 && request.resource.data.updatedAt is int;
+        allow get: if admin() || (signedIn() && id == request.auth.uid);
+        allow list: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow create: if signedIn() && id == request.auth.uid && profileShape(request.resource.data,id) && !('previousAddress' in request.resource.data);
+        allow update: if signedIn() && id == request.auth.uid && profileShape(request.resource.data,id) && profileUpdate(resource.data,request.resource.data);
         allow delete: if false;
       }
 
@@ -495,6 +514,27 @@ service cloud.firestore {
                 : (d.helperResp == 'pending' && d.status == 'requested'
                    && (o.status == 'requested' ? d.history == o.history : d.history == o.history.concat([{'status':'requested','at':d.updatedAt}]))));
       }
+      // Only a genuinely future scheduled booking at the previous home address
+      // can be returned to review. Rush and active work are intentionally excluded.
+      function scheduledFuture(b) {
+        let parts = b.date.split('-');
+        let clock = b.time.split(':');
+        return b.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && b.time in ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00']
+          && timestamp.date(int(parts[0]),int(parts[1]),int(parts[2])) + duration.value(int(clock[0])-8,'h') > request.time;
+      }
+      function customerRelocate(o,d) {
+        let p = get(/databases/$(database)/documents/taopo_v3/app/profiles/$(request.auth.uid)).data;
+        let stopPath = /databases/$(database)/documents/taopo_v3/app/driverStops/$(o.id);
+        return o.uid == request.auth.uid && o.get('forMember','') == '' && o.status in ['requested','confirmed'] && scheduledFuture(o)
+          && ('previousAddress' in p) && sameAddress(o,p.previousAddress) && sameAddress(d,p)
+          && d.diff(o).affectedKeys().hasOnly(['address','area','landmark','floor','unitNumber','location','status','providerId','providerUid','providerName','helperResp','helperNote','updatedAt','history'])
+          && d.status == 'requested' && d.providerId == '' && d.providerUid == '' && d.providerName == ''
+          && d.get('helperResp','') == '' && d.get('helperNote','') == ''
+          && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
+          && d.history == o.history.concat([{'status':'requested','at':d.updatedAt,'reason':'location_changed'}])
+          && !existsAfter(stopPath);
+      }
       function customerRate(o, d) {
         return o.uid == request.auth.uid && d.diff(o).affectedKeys().hasOnly(['rating','review'])
           && o.status == 'completed' && o.rating == null
@@ -619,6 +659,10 @@ service cloud.firestore {
         allow create: if signedIn() && validCreate(request.resource.data, id);
         allow update: if (admin() && staffUpdate(resource.data, request.resource.data))
                       || (signedIn() && (customerCancel(resource.data, request.resource.data) || customerMove(resource.data, request.resource.data) || customerRate(resource.data, request.resource.data) || helperRespond(resource.data, request.resource.data) || helperCheck(resource.data, request.resource.data)));
+        allow update: if signedIn() && resource.data.uid == request.auth.uid
+          && request.resource.data.history.size() == resource.data.history.size()+1
+          && request.resource.data.history[request.resource.data.history.size()-1].get('reason','') == 'location_changed'
+          && customerRelocate(resource.data, request.resource.data);
         allow delete: if false;
       }
     }

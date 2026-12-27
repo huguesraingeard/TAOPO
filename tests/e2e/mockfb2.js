@@ -44,7 +44,7 @@
 
   function snapOf(col, filter) {
     const d = load()[col] || {};
-    let docs = Object.entries(d).map(([id, v]) => ({ id, data: () => JSON.parse(JSON.stringify(v)) }));
+    let docs = Object.entries(d).map(([id, v]) => ({ id,ref:docRef(col,id), data: () => JSON.parse(JSON.stringify(v)) }));
     if (filter) docs = docs.filter(x => x.data()[filter[0]] === filter[2]);
     return { docs, empty: !docs.length, size: docs.length, metadata: { fromCache: false, hasPendingWrites: false } };
   }
@@ -52,6 +52,7 @@
     return {
       where(f, op, v) { return query(col, [f, op, v]); },
       doc(id) { return docRef(col, id); },
+      async get() {return snapOf(col, filter)},
       onSnapshot(a, b, c) {
         const next = typeof a === "function" ? a : b;
         let lastJ = null;

@@ -27,7 +27,8 @@ try{
  await assertFails(updateDoc(ref(cust,'profiles','customer'),{floor:123}));
  await assertFails(updateDoc(ref(cust,'profiles','customer'),{unitNumber:'x'.repeat(41)}));
  await assertFails(setDoc(ref(other,'profiles','other'),{...profile,id:'other',uid:'other',location:null}));
- await assertSucceeds(updateDoc(ref(cust,'profiles','customer'),{address:'Corrected text'}));
+ await assertFails(updateDoc(ref(cust,'profiles','customer'),{address:'Corrected text'}));
+ await assertSucceeds(updateDoc(ref(cust,'profiles','customer'),{address:'Corrected text',previousAddress:{address:profile.address,area:profile.area,landmark:profile.landmark,floor:profile.floor,unitNumber:profile.unitNumber,location:profile.location}}));
  await assertSucceeds(updateDoc(ref(cust,'profiles','customer'),{location:pin}));
  await assertSucceeds(setDoc(ref(cust,'bookings','new'),booking('new','customer')));
  await assertFails(setDoc(ref(cust,'bookings','badpin'),booking('badpin','customer',{lat:14,lng:181})));

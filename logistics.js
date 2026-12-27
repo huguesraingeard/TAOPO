@@ -49,6 +49,67 @@ const confirmChangedAddress=ev=>{const f=ev.target.closest?.('form');if(!f||!['a
 document.addEventListener('input',confirmChangedAddress);document.addEventListener('change',confirmChangedAddress);
 document.addEventListener('click',ev=>{const b=ev.target.closest?.('[data-pin-action]');if(!b)return;const box=b.closest('[data-pin-picker]'),act=b.dataset.pinAction;if(act==='open'){showPinMap(box);return}if(act==='clear'){pinEdited(box);writePickerPin(box,null);pinMessage(box,'');return}if(act==='locate'){const status=box.querySelector('[data-pin-status]');if(!navigator.geolocation){status.textContent=t('Device location unavailable. Choose on the map.','Hindi available ang lokasyon. Pumili sa mapa.');return}status.textContent=t('Locating…','Hinahanap ang lokasyon…');const request={};pinRequests.set(box,request);navigator.geolocation.getCurrentPosition(pos=>{if(!box.isConnected||pinRequests.get(box)!==request)return;const p={lat:pos.coords.latitude,lng:pos.coords.longitude},info=showPinMap(box);choosePickerPin(box,p);if(info)info.map.setView([p.lat,p.lng],17);status.textContent=pinText(copyPin(p))+' · '+t('Verify the entrance on the map.','Suriin ang pasukan sa mapa.')},()=>{if(box.isConnected&&pinRequests.get(box)===request)status.textContent=t('Location unavailable or not permitted. Choose on the map.','Hindi available o hindi pinayagan ang lokasyon. Pumili sa mapa.')},{enableHighAccuracy:true,timeout:12000,maximumAge:0})}});
 
+// A profile address update affects only visits at the previous saved address.
+const locationSnapshot=b=>({address:b.address||'',area:b.area||'',landmark:b.landmark||'',floor:b.floor||'',unitNumber:b.unitNumber||'',location:validPin(b.location)?{lat:b.location.lat,lng:b.location.lng}:null});
+const sameLocation=(a,b)=>JSON.stringify(locationSnapshot(a||{}))===JSON.stringify(locationSnapshot(b||{}));
+const relocationEligible=(b,prior,uid,now=Date.now())=>b.uid===uid&&!b.forMember&&b.time!=='rush'&&['requested','confirmed'].includes(b.status)&&bookingStart(b)>now&&sameLocation(b,prior);
+const locationReview=b=>b.status==='requested'&&b.history?.at(-1)?.reason==='location_changed';
+function relocatedBooking(b,profile,now=Date.now()){
+ const updatedAt=Math.max(now,b.updatedAt+1);
+ return {...b,...locationSnapshot(profile),status:'requested',providerId:'',providerUid:'',providerName:'',helperResp:'',helperNote:'',updatedAt,history:[...b.history,{status:'requested',at:updatedAt,reason:'location_changed'}]};
+}
+// The previous snapshot is retained until all matching visits have been moved.
+// Every booking/driver-stop change is an atomic transaction; partial network
+// failures leave a retryable marker without changing payment or private fares.
+async function finishProfileRelocation(profile){
+ if(!profile.previousAddress)return 0;
+ const account=profile.uid,prior=profile.previousAddress;
+ const ref=coll('profiles').doc(account);
+ const rows=await coll('bookings').where('uid','==',account).get({source:'server'});
+ let count=0;
+ for(const snap of rows.docs){
+  if(!relocationEligible(snap.data(),prior,account))continue;
+  const changed=await db.runTransaction(async tx=>{
+   const [ps,bs]=await Promise.all([tx.get(ref),tx.get(snap.ref)]);
+   if(!ps.exists||!ps.data().previousAddress||!sameLocation(ps.data().previousAddress,prior)||!sameLocation(ps.data(),profile))throw new Error('Concurrent update');
+   if(!bs.exists||!relocationEligible(bs.data(),prior,account))return false;
+   const sr=coll('driverStops').doc(snap.id),ss=await tx.get(sr);
+   const next=relocatedBooking(bs.data(),ps.data());
+   if(ss.exists)tx.delete(sr);
+   tx.set(snap.ref,next);return true;
+  });
+  if(changed)count++;
+ }
+ await db.runTransaction(async tx=>{
+  const ps=await tx.get(ref);if(!ps.exists||!ps.data().previousAddress||!sameLocation(ps.data().previousAddress,prior)||!sameLocation(ps.data(),profile))throw new Error('Concurrent update');
+  const {previousAddress,...rest}=ps.data();tx.set(ref,{...rest,updatedAt:Math.max(Date.now(),rest.updatedAt+1)});
+ });
+ return count;
+}
+async function saveProfileAndRelocate(next){
+ if(!LIVE){const old=data.profiles[0];let count=0;if(old&&!sameLocation(old,next))for(const b of data.bookings.filter(b=>relocationEligible(b,old,next.uid))){await put('bookings',relocatedBooking(b,next));count++}await put('profiles',next);return count}
+ const ref=coll('profiles').doc(next.uid);
+ const existing=await ref.get({source:'server'});
+ let count=0;
+ if(existing.exists&&existing.data().previousAddress)count+=await finishProfileRelocation(existing.data());
+ const saved=await db.runTransaction(async tx=>{
+  const ps=await tx.get(ref),old=ps.exists?ps.data():null;
+  if(old?.previousAddress)throw new Error('Concurrent update');
+  const previousAddress=old&&!sameLocation(old,next)?locationSnapshot(old):null;
+  const val={...next,updatedAt:Math.max(Date.now(),(old?.updatedAt||0)+1),...(previousAddress?{previousAddress}:{})};
+  tx.set(ref,val);return val;
+ });
+ if(saved.previousAddress)count+=await finishProfileRelocation(saved);
+ return count;
+}
+// Checkout can establish the first saved address but an alternate booking
+// location must never silently replace the customer's profile.
+async function seedBookingProfile(b){
+ const initial={id:b.uid,uid:b.uid,name:b.name,phone:b.phone,...locationSnapshot(b),updatedAt:Date.now()};
+ if(!LIVE){if(!data.profiles[0])await put('profiles',initial);return}
+ const ref=coll('profiles').doc(b.uid);await db.runTransaction(async tx=>{const s=await tx.get(ref);if(!s.exists)tx.set(ref,initial)});
+}
+
 // Driver records carry only route-specific booking details. No payment, phone,
 // contact name, gate codes, notes or customer profile is copied to driverStops.
 const isDriver=p=>!!p&&p.kind==='backoffice'&&p.role==='driver';
@@ -105,7 +166,7 @@ function driverAvailability(p,b,stops=data.driverStops||[]){
   return '';
 }
 function transportPlanForm(b){
-  const old=transportPlan(b.id),legacy=(data.driverStops||[]).find(s=>s.id===b.id),currentMode=old?.mode||(legacy?'driver':b.providerId?'':data.providers.some(p=>!driverAvailability(p,b))?'driver':'grab'),currentDriver=old?.driverId||legacy?.driverId||'';
+  const old=transportPlan(b.id),legacy=(data.driverStops||[]).find(s=>s.id===b.id),currentMode=(planTripMatch(old,b)?old.mode:'')||(legacy?'driver':b.providerId?'':data.providers.some(p=>!driverAvailability(p,b))?'driver':'grab'),currentDriver=(planTripMatch(old,b)?old.driverId:'')||legacy?.driverId||'';
   const trip=planningTrip(b.location),same=planTripMatch(old,b),vals=same&&old?.mode==='grab'?[old.kmOut,old.minOut,old.kmBack,old.minBack]:[trip?.km,trip?.minutes,trip?.km,trip?.minutes];
   const status=old&&!same?t('Booking details changed. Reconfirm transport and estimate.','Nagbago ang booking. Kumpirmahin muli ang transport at estimate.'):'';
   return `<fieldset data-transport-panel data-booking-id="${e(b.id)}" class="panel"><legend>${t('Company transport','Transport ng kumpanya')}</legend>${status?`<p class="note warn">${e(status)}</p>`:''}
