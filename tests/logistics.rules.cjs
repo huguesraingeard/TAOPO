@@ -10,10 +10,10 @@ const ref=(db,col,id)=>doc(db,'taopo_v3','app',col,id),col=(db,c)=>collection(db
 const pin={lat:14.55,lng:121.02};
 const provider=(id,uid,role='driver',kind='backoffice')=>({id,uid,name:id,phone:'09123456789',skills:[],areas:[],days:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],from:8,to:19,rush:false,kind,role,emp:'employee',active:true,verified:true});
 const service={id:'clean-test',name:'Test Clean',tl:'Test',cat:'clean',grp:'std',price:500,mins:60,unit:'visit',scope:'Test',mode:'service',active:true,opts:[],maxExtra:0,cv:1};
-const profile={id:'customer',uid:'customer',name:'customer',phone:'09123456789',address:'Test address',landmark:'',area:'Makati',updatedAt:Date.now(),location:pin};
-const booking=(id,customer,location=pin)=>{const n=Date.now();return{id,uid:customer,serviceId:'clean-test',serviceName:'Test Clean',cat:'clean',unit:'visit',qty:1,helpers:1,rush:false,sel:[],extra:0,estimate:500,rushFee:0,total:500,area:'Makati',date:'2026-12-29',time:'10:00',name:'Test',phone:'09123456789',address:'Test address',landmark:'',notes:'',location,method:'GCash',payRef:'TEST1',payOk:false,status:'requested',paymentStatus:'paid',paidAmount:500,providerId:'',providerUid:'',providerName:'',finalAmount:500,rating:null,review:'',createdAt:n,updatedAt:n,history:[{status:'requested',at:n}]}};
+const profile={id:'customer',uid:'customer',name:'customer',phone:'09123456789',address:'Test address',landmark:'',area:'Makati',updatedAt:Date.now(),location:pin,floor:'12',unitNumber:'1203'};
+const booking=(id,customer,location=pin)=>{const n=Date.now();return{id,uid:customer,serviceId:'clean-test',serviceName:'Test Clean',cat:'clean',unit:'visit',qty:1,helpers:1,rush:false,sel:[],extra:0,estimate:500,rushFee:0,total:500,area:'Makati',date:'2026-12-29',time:'10:00',name:'Test',phone:'09123456789',address:'Test address',landmark:'',notes:'',location,floor:'12',unitNumber:'1203',method:'GCash',payRef:'TEST1',payOk:false,status:'requested',paymentStatus:'paid',paidAmount:500,providerId:'',providerUid:'',providerName:'',finalAmount:500,rating:null,review:'',createdAt:n,updatedAt:n,history:[{status:'requested',at:n}]}};
 const confirmed=(b)=>({...b,status:'confirmed',payOk:true,providerId:'helper1',providerUid:'h',providerName:'Helper1',helperResp:'accepted',helperNote:'',history:[...b.history,{status:'confirmed',at:b.updatedAt}]});
-const stop=(b,pId='driver1',dId='d')=>({id:b.id,driverId:pId,driverUid:dId,date:b.date,time:b.time,serviceName:b.serviceName,helperName:b.providerName,address:b.address,area:b.area,location:b.location??null,status:b.status,done:false,doneAt:0});
+const stop=(b,pId='driver1',dId='d')=>({id:b.id,driverId:pId,driverUid:dId,date:b.date,time:b.time,serviceName:b.serviceName,helperName:b.providerName,address:b.address,floor:b.floor||'',unitNumber:b.unitNumber||'',area:b.area,location:b.location??null,status:b.status,done:false,doneAt:0});
 const ownQ=(db,pId,uid)=>query(col(db,'driverStops'),where('driverId','==',pId),where('driverUid','==',uid));
 try{
  await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();await setDoc(ref(d,'services','clean-test'),service);await setDoc(ref(d,'providers','helper1'),provider('helper1','h','','individual'))});
@@ -23,11 +23,20 @@ try{
  await assertSucceeds(setDoc(ref(cust,'profiles','customer'),profile));
  await assertFails(getDoc(ref(driver,'profiles','customer')));
  await assertFails(updateDoc(ref(cust,'profiles','customer'),{location:{lat:91,lng:121}}));
- await assertSucceeds(updateDoc(ref(cust,'profiles','customer'),{location:null}));
+ await assertFails(updateDoc(ref(cust,'profiles','customer'),{location:null}));
+ await assertFails(updateDoc(ref(cust,'profiles','customer'),{floor:123}));
+ await assertFails(updateDoc(ref(cust,'profiles','customer'),{unitNumber:'x'.repeat(41)}));
+ await assertFails(setDoc(ref(other,'profiles','other'),{...profile,id:'other',uid:'other',location:null}));
+ await assertSucceeds(updateDoc(ref(cust,'profiles','customer'),{address:'Corrected text'}));
  await assertSucceeds(updateDoc(ref(cust,'profiles','customer'),{location:pin}));
  await assertSucceeds(setDoc(ref(cust,'bookings','new'),booking('new','customer')));
  await assertFails(setDoc(ref(cust,'bookings','badpin'),booking('badpin','customer',{lat:14,lng:181})));
- const legacy=booking('legacy','customer');delete legacy.location;await assertSucceeds(setDoc(ref(cust,'bookings','legacy'),legacy));
+ const legacy=booking('legacy','customer');delete legacy.location;delete legacy.floor;delete legacy.unitNumber;await assertFails(setDoc(ref(cust,'bookings','legacy'),legacy));
+ await assertFails(setDoc(ref(cust,'bookings','badfloor'),{...booking('badfloor','customer'),floor:7}));
+ await assertFails(setDoc(ref(cust,'bookings','nullpin'),booking('nullpin','customer',null)));
+ await env.withSecurityRulesDisabled(async c=>setDoc(ref(c.firestore(),'bookings','legacy'),legacy));
+ await assertSucceeds(getDoc(ref(cust,'bookings','legacy')));
+ const ln=Math.max(Date.now(),legacy.updatedAt+1);await assertSucceeds(updateDoc(ref(cust,'bookings','legacy'),{status:'cancelled',updatedAt:ln,history:[...legacy.history,{status:'cancelled',at:ln}]}));
  for(const [id,uid] of [['one','customer'],['two','other']])await env.withSecurityRulesDisabled(async c=>setDoc(ref(c.firestore(),'bookings',id),confirmed(booking(id,uid))));
  const one=confirmed(booking('one','customer')),two=confirmed(booking('two','other'));
  const d1=stop(one),d2=stop(two,'driver2','d2');
@@ -35,6 +44,8 @@ try{
  await assertFails(setDoc(ref(other,'driverStops','one'),d1));
  await assertFails(setDoc(ref(admin,'driverStops','one'),{...d1,phone:'PRIVATE'}));
  await assertFails(setDoc(ref(admin,'driverStops','one'),{...d1,address:'incorrect'}));
+ await assertFails(setDoc(ref(admin,'driverStops','one'),{...d1,floor:'incorrect'}));
+ await assertFails(setDoc(ref(admin,'driverStops','one'),{...d1,unitNumber:'incorrect'}));
  await assertFails(setDoc(ref(admin,'driverStops','one'),{...d1,driverUid:'other'}));
  await assertSucceeds(setDoc(ref(admin,'driverStops','one'),d1));
  await assertSucceeds(setDoc(ref(admin,'driverStops','two'),d2));
@@ -56,6 +67,11 @@ try{
  const oldTwo=(await getDoc(ref(admin,'bookings','two'))).data(),movedAt=Math.max(Date.now(),oldTwo.updatedAt+1);
  const moveBatch=writeBatch(admin);moveBatch.update(ref(admin,'bookings','two'),{date:'2026-12-30',time:'14:00',updatedAt:movedAt});
  moveBatch.update(ref(admin,'driverStops','two'),{date:'2026-12-30',time:'14:00'});await assertSucceeds(moveBatch.commit());
+ // An assigned booking's apartment details are mirrored exactly, without changing the pin.
+ const beforeFloor=(await getDoc(ref(admin,'bookings','two'))).data(),floorAt=Math.max(Date.now(),beforeFloor.updatedAt+1);
+ await assertFails(updateDoc(ref(admin,'bookings','two'),{address:'Wrong place',location:null,updatedAt:floorAt}));
+ const floorBatch=writeBatch(admin);floorBatch.update(ref(admin,'bookings','two'),{floor:'13',unitNumber:'1304',updatedAt:floorAt});floorBatch.update(ref(admin,'driverStops','two'),{floor:'13',unitNumber:'1304'});await assertSucceeds(floorBatch.commit());
+ const floorStop=(await getDoc(ref(driver2,'driverStops','two'))).data();if(floorStop.floor!=='13'||floorStop.unitNumber!=='1304')throw new Error('Driver route apartment detail mismatch');
  // Assigned helper can mirror check-in status, without gaining assignment privileges.
  const moved=(await getDoc(ref(helper,'bookings','two'))).data(),checkAt=Math.max(Date.now(),moved.updatedAt+1);
  const checkBatch=writeBatch(helper);checkBatch.update(ref(helper,'bookings','two'),{status:'in_progress',updatedAt:checkAt,checkInAt:checkAt,history:[...moved.history,{status:'in_progress',at:checkAt}]});checkBatch.update(ref(helper,'driverStops','two'),{status:'in_progress'});await assertSucceeds(checkBatch.commit());

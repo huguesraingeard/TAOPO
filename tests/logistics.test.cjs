@@ -7,8 +7,19 @@ for(const f of ['data.js','pay.js','rec.js','logistics.js','app.js']){
  vm.runInContext(code,ctx,{filename:f});
 }
 const run=code=>vm.runInContext(code,ctx);
-run(`user={uid:'customer',email:'customer@example.com',emailVerified:true};data.profiles=[{uid:'customer',name:'Customer',address:'Test',area:'Makati',location:{lat:14.55,lng:121.02}}];ui.contact={name:'Customer',address:'Test'};ui.area='Makati';newDraft(D.svc[0]);`);
+run(`user={uid:'customer',email:'customer@example.com',emailVerified:true};data.profiles=[{uid:'customer',name:'Customer',address:'Test',area:'Makati',floor:'12',unitNumber:'1203',location:{lat:14.55,lng:121.02}}];ui.contact={name:'Customer',address:'Test'};ui.area='Makati';newDraft(D.svc[0]);`);
 assert.equal(run('draft.location.lat'),14.55);
+assert.equal(run('draft.floor'),'12');
+assert.equal(run('draft.unitNumber'),'1203');
+assert.equal(run('confirmedPin({pinLat:"14.55",pinLng:"121.02",pinConfirmed:"yes"})'),true);
+assert.equal(run('confirmedPin({pinLat:"",pinLng:"",pinConfirmed:"yes"})'),false);
+assert.equal(run('confirmedPin({pinLat:"14.55",pinLng:"121.02"})'),false);
+assert.match(run('profilePanel()'),/Exact location \(required\)/);
+assert.match(run('profilePanel()'),/name="floor"/);
+assert.match(run('profilePanel()'),/name="unitNumber"/);
+assert.equal(run('nearbyAddress({lat:14.55,lng:121.02},{points:[[14.55,121.021,"Near"],[14.55,121.024,"Far"]]})'),'Near');
+assert.equal(run('nearbyAddress({lat:14.55,lng:121.02},{points:[[14.55,121.04,"Far"]]})'),'');
+assert.equal(run('fullAddress({address:"Building",floor:"12",unitNumber:"1203",area:"Makati"})'),'Building, Floor 12 · Unit 1203, Makati');
 assert.equal(run('validPin({lat:91,lng:0})'),false);
 assert.equal(run('pinFormData({pinLat:"",pinLng:""})'),null);
 assert.equal(run('pinFormData({pinLat:"NaN",pinLng:0})'),null);
@@ -19,6 +30,7 @@ assert.match(run('mapsUrl("14.55,121.02")'),/google\.com\/maps\/dir\/\?api=1&des
 assert.match(run('navLink({address:"123 Test",area:"Makati"})'),/123%20Test%2C%20Makati/);
 run(`data.kaU=[{id:'family',name:'Someone else',phone:'09',address:'Other',area:'Manila'}];ui.forPick='family';newDraft(D.svc[0]);`);
 assert.equal(run('draft.location'),null,'Family booking must not inherit customer pin');
+assert.equal(run('draft.floor'),'');assert.equal(run('draft.unitNumber'),'');
 run(`data.bookings=[{id:'one',uid:'a',date:'2026-12-28',time:'11:00',providerId:'ADMIN1',providerName:'ADMIN1',serviceName:'Hair',address:'Test',area:'Makati',location:{lat:14.55,lng:121.02},status:'confirmed'},{id:'two',uid:'other',date:'2026-12-28',time:'10:00',providerId:'ADMIN1',providerName:'ADMIN1',serviceName:'Private other',address:'Secret',area:'Makati',status:'confirmed'}];filt.routeDate='2026-12-28';data.driverStops=[];loaded.driverStops=true;const d={id:'driverD',name:'Driver',uid:'d',kind:'backoffice',role:'driver',active:true,verified:true,days:D.days,from:8,to:18};const p={id:'ADMIN1',name:'ADMIN1',uid:'a',kind:'staff',active:true,verified:true,days:D.days,from:8,to:18};`);
 assert.equal(run('driverEligible(d)'),true);
 assert.equal(run('driverEligible({...d,blocked:true})'),false);
@@ -38,3 +50,38 @@ assert.equal(run('routeLinks(Array.from({length:4},(_,i)=>({...data.driverStops[
 assert.equal(run('makeDriverStop({...data.bookings[0],address:"changed"},d,{...makeDriverStop(data.bookings[0],d),done:true,doneAt:1}).done'),false);
 assert.match(run('driverItinerary({...d,blocked:true})'),/unavailable/);
 console.log('PASS: location form and snapshots, legacy links, family privacy, ADMIN1 owner-only, driver assignment filtering, chronological stop ordering, Google route segmentation, weekly navigator and changed-stop reset');
+// Form behavior: a stale lookup must not overwrite a later manual address.
+(async()=>{
+ const fields={pinLat:{value:''},pinLng:{value:''},pinConfirmed:{checked:false,value:'yes'},address:{value:'Old address'},floor:{value:'12'},unitNumber:{value:'1203'},landmark:{value:'Lobby'}};
+ const status={},lookup={},link={removeAttribute(){}};
+ const form={querySelector(s){const n=s.match(/\[name=([^\]]+)\]/)?.[1];return fields[n]},closest(){return this}};
+ const box={isConnected:true,closest(){return form},querySelector(s){const n=s.match(/\[name=([^\]]+)\]/)?.[1];return fields[n]||({'[data-pin-status]':status,'[data-pin-lookup]':lookup,'[data-pin-preview]':link})[s]}};
+ form.querySelector=s=>s==='[data-pin-picker]'?box:fields[s.match(/\[name=([^\]]+)\]/)?.[1]];
+ ctx.FormData=class {constructor(){return Object.entries(fields).map(([k,v])=>[k,v.value])}};
+ ctx.testBox=box;ctx.testForm=form;ctx.testFields=fields;
+ let resolve;ctx.fetch=()=>new Promise(r=>{resolve=r});run('localAddresses=null');
+ const pending=run('choosePickerPin(testBox,{lat:14.55,lng:121.02})');
+ assert.equal(fields.pinLat.value,14.55);assert.equal(fields.pinConfirmed.checked,false);
+ fields.address.value='User typed address';fields.address.name='address';fields.address.closest=()=>form;
+ run('confirmChangedAddress({target:testFields.address})');
+ resolve({ok:true,json:async()=>({points:[[14.55,121.02,'Auto suggestion']]})});await pending;
+ assert.equal(fields.address.value,'User typed address');
+ assert.equal(fields.pinLat.value,14.55,'Manual edit must retain the exact pin');
+ await run('choosePickerPin(testBox,{lat:14.55,lng:121.02})');
+ assert.equal(fields.address.value,'Auto suggestion');
+ assert.equal(fields.pinConfirmed.checked,false);
+ assert.equal(fields.floor.value,'12','Same pin must retain floor');
+ await run('choosePickerPin(testBox,{lat:14.57,lng:121.04})');
+ assert.equal(fields.floor.value,'');assert.equal(fields.unitNumber.value,'');
+ assert.equal(fields.address.value,'');
+ assert.match(lookup.textContent,/No nearby address/);
+ console.log('PASS: manual edits preserve pin, stale reverse lookup ignored, auto address fill, floor and unit reset on new location, clear fallback');
+ const requested=[];ctx.fetch=async file=>{requested.push(file);return {ok:true,json:async()=>JSON.parse(require('node:fs').readFileSync(require('node:path').resolve(__dirname,'..',file),'utf8'))}};
+ run('localAddresses=null');
+ const ds=await run('addressDataset()');ctx.realStreetData=ds;
+ assert.ok(ds.points.length>60000);
+ assert.match(run('nearbyAddress({lat:14.555,lng:121.025},realStreetData)'),/Ayala|Makati/i);
+ assert.equal(run('nearbyAddress({lat:0,lng:0},realStreetData)'),'');
+ assert.ok(requested.length===8&&requested.every(p=>/^assets\/location-addresses(?:-\d+)?\.json$/.test(p)));
+ console.log('PASS: real local 65k-point street index and no outbound coordinate lookup');
+})().catch(e=>{console.error(e);process.exitCode=1});
