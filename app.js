@@ -6,7 +6,7 @@ const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 const RUSH_FEE=Number(C.rushFee)||1000, OPEN=8, LAST=18, TZ=C.timezone||'Asia/Manila', PATH=C.dataPath||'taopo_v3';
 const ICON={clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>',home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',check:'<path d="m5 12 5 5 9-10"/>',close:'<path d="M6 6l12 12M18 6 6 18"/>',pin:'<path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',heart:'<path d="M20.8 4.6a5 5 0 0 0-7.1 0L12 6.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 20.5l8.8-8.8a5 5 0 0 0 0-7.1z"/>',shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',back:'<path d="m15 5-7 7 7 7"/>',briefcase:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c.5-3.5 3-5 7-5s6.5 1.5 7 5M17 4.5a3.5 3.5 0 0 1 0 7M22 20c-.3-2.5-1.7-4-4-4.6"/>',star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'};
 const I=n=>`<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]||ICON.check}</svg>`;
-const VERSION='3.22.2',BUILD='27 Dec 2026';
+const VERSION='3.22.3',BUILD='27 Dec 2026';
 const money=v=>'₱'+Math.round(Number(v)||0).toLocaleString('en-PH');
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 function manila(d=new Date()){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).map(x=>[x.type,x.value]));return{date:`${p.year}-${p.month}-${p.day}`,hour:+p.hour,min:+p.minute}}
@@ -88,7 +88,7 @@ async function openAdminTestHelper(){
     const p=await db.runTransaction(async tx=>{
       const snap=await tx.get(ref);
       if(snap.exists){const old=snap.data();if(old.uid!==owner||old.id!==ADMIN_TEST_ID)throw new Error('ADMIN1 is reserved for the account owner.');return old}
-      const v={id:ADMIN_TEST_ID,name:'ADMIN1',uid:owner,phone:'0000000',skills:D.cats.slice(0,14).map(c=>c.id),areas:[...D.areas],days:[...D.days],from:8,to:19,rush:false,kind:'individual',emp:'freelance',photo:'',payout:'',payoutAcct:'',active:true,verified:true};
+      const v={id:ADMIN_TEST_ID,name:'ADMIN1',uid:owner,phone:'0000000',skills:D.cats.map(c=>c.id),areas:[...D.areas],days:[...D.days],from:8,to:19,rush:false,kind:'individual',emp:'freelance',photo:'',payout:'',payoutAcct:'',active:true,verified:true};
       tx.set(ref,v);return v;
     });
     if(!adminTestOwner()||user.uid!==owner)return;

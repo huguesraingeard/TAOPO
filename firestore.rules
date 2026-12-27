@@ -19,7 +19,7 @@ service cloud.firestore {
       function str(v, n) { return v is string && v.size() <= n; }
       function amount(v) { return v is int && v >= 0 && v <= 1000000; }
       function nowOk(ms) { return ms is int && ms >= request.time.toMillis()-300000 && ms <= request.time.toMillis()+300000; }
-      function cats() { return ['clean','deep','aircon','plumbing','electrical','handyman','garden','beauty','laundry','pest','moving','sanitation','pet','car']; }
+      function cats() { return ['clean','deep','aircon','plumbing','electrical','handyman','garden','beauty','laundry','pest','moving','sanitation','pet','car','baby','elder']; }
       function areas() { return ['Makati','Taguig','Pasig','Quezon City','Manila','Mandaluyong','San Juan','Muntinlupa','Pasay','Parañaque','Marikina']; }
       function days() { return ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']; }
       function hour(v) { return v is int && v >= 6 && v <= 20; }
@@ -67,7 +67,7 @@ service cloud.firestore {
           && request.resource.data.kind in ['individual','business','backoffice']
           && request.resource.data.get('emp','freelance') == (request.resource.data.kind == 'backoffice' ? 'employee' : 'freelance') && request.resource.data.get('role','') == '' && request.resource.data.active == true && request.resource.data.verified == true
           && str(request.resource.data.name,100) && str(request.resource.data.phone,24)
-          && request.resource.data.skills is list && request.resource.data.skills.size() <= 14
+          && request.resource.data.skills is list && request.resource.data.skills.size() <= 16
           && request.resource.data.areas is list && request.resource.data.areas.size() <= 11
           && request.resource.data.days is list && request.resource.data.days.size() <= 7
           && hour(request.resource.data.from) && hour(request.resource.data.to)
@@ -88,7 +88,7 @@ service cloud.firestore {
           && (!('payout' in request.resource.data) || str(request.resource.data.payout,20))
           && (!('payoutAcct' in request.resource.data) || str(request.resource.data.payoutAcct,40))
           && request.resource.data.id == id && str(request.resource.data.name,100) && str(request.resource.data.phone,24)
-          && request.resource.data.skills is list && request.resource.data.skills.size() <= 14
+          && request.resource.data.skills is list && request.resource.data.skills.size() <= 16
           && request.resource.data.areas is list && request.resource.data.areas.size() <= 11
           && request.resource.data.days is list && request.resource.data.days.size() <= 7
           && hour(request.resource.data.from) && hour(request.resource.data.to)
@@ -245,7 +245,7 @@ service cloud.firestore {
           && d.id == id && id == request.auth.uid && d.uid == request.auth.uid
           && d.email == request.auth.token.email && d.kind in ['individual','business','backoffice'] && str(d.get('role',''),20)
           && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7
-          && d.skills is list && d.skills.size() >= (d.kind == 'backoffice' ? 0 : 1) && d.skills.size() <= 14
+          && d.skills is list && d.skills.size() >= (d.kind == 'backoffice' ? 0 : 1) && d.skills.size() <= 16
           && d.areas is list && d.areas.size() >= (d.kind == 'backoffice' ? 0 : 1) && d.areas.size() <= 11
           && d.days is list && d.days.size() >= 1 && d.days.size() <= 7
           && hour(d.from) && hour(d.to) && d.to > d.from && d.rush is bool
