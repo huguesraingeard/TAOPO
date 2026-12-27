@@ -1,0 +1,46 @@
+const assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const ctx = vm.createContext({window:{TAOPO_CONFIG:{live:true,admins:['hugues.raingeard@gmail.com']},addEventListener(){}},document:{addEventListener(){},documentElement:{},querySelector(){return {innerHTML:'',classList:{add(){},remove(){}}}}},localStorage:{getItem(){return null},setItem(){}},location:{hash:'#admin'},console, setTimeout(){},clearTimeout(){}});
+for(const f of ['data.js','pay.js','rec.js','app.js']){
+ let code=fs.readFileSync(path.join(root,f),'utf8');
+ if(f==='app.js')code=code.replace('const go=r=>','let go=r=>').replace('readRoute();boot();if(!LIVE)render();','readRoute();').replace("if('serviceWorker' in navigator&&location.protocol==='https:')","if(false)");
+ vm.runInContext(code,ctx,{filename:f});
+}
+const run=code=>vm.runInContext(code,ctx);
+(async()=>{
+ run(`user={uid:'owner',email:'hugues.raingeard@gmail.com',emailVerified:true};admin=true;loaded={myProv:true,providers:true};route=['admin'];render=()=>{};go=(r)=>{route=[r]};let record=null,creates=0;db={collection:()=>({doc:()=>({collection:()=>({doc:id=>({id})})})}),runTransaction:async fn=>fn({get:async()=>({exists:!!record,data:()=>record}),set:(_,v)=>{record=v;creates++}})};`);
+ assert.equal(run('adminTestOwner()'),true);
+ assert.match(run('adminPage()'),/Helper view · ADMIN1/);
+ await run('openAdminTestHelper()');
+ assert.equal(run('myTestProvider().name'),'ADMIN1');
+ assert.equal(run('myTestProvider().uid'),'owner');
+ assert.equal(run('creates'),1);
+ assert.equal(run('route[0]'),'helper');
+ assert.equal(run('helperMode()'),true);
+ assert.match(run('helperDash(myTestProvider())'),/Private test helper/);
+ assert.equal(run('myHelpers()[0].id'),'ADMIN1');
+ assert.equal(run("canAssignProvider(myTestProvider(),{uid:'owner'})"),true);
+ assert.equal(run("canAssignProvider(myTestProvider(),{uid:'customer'})"),false);
+ run('data.providers=[record];data.services=D.svc.map(s=>({...s,active:true}))');
+ assert.equal(run("suggest({uid:'customer',id:'b',serviceId:D.svc[0].id,date:'2026-12-29',time:'10:00',area:'Makati'}).length"),0);
+ assert.equal(run("suggest({uid:'owner',id:'b',serviceId:D.svc[0].id,date:'2026-12-29',time:'10:00',area:'Makati'}).length"),1);
+ assert.equal(run("canAssignProvider({id:'normal'},{uid:'customer'})"),true);
+ await run('openAdminTestHelper()');
+ assert.equal(run('creates'),1,'Provisioning must be idempotent');
+ run(`user={uid:'customer',email:'customer@example.com',emailVerified:true};admin=false;data.myProv=[];route=['admin'];`);
+ assert.equal(run('adminTestOwner()'),false);
+ assert.doesNotMatch(run('adminPage()'),/ADMIN1/);
+ assert.equal(run("canAssignProvider(record,{uid:'customer'})"),false);
+ assert.equal(run('myHelpers().some(p=>p.id==="ADMIN1")'),false);
+ await run('openAdminTestHelper()');
+ assert.equal(run('creates'),1,'Customer cannot provision the test helper');
+ run(`admin=true;user={uid:'staff',email:'staff@example.com',emailVerified:true};`);
+ assert.equal(run('adminTestOwner()'),false);
+ assert.equal(run("canAssignProvider(record,{uid:'owner'})"),false);
+ assert.doesNotMatch(run('adminPage()'),/ADMIN1/);
+ const rules=fs.readFileSync(path.join(root,'firestore.rules'),'utf8');
+ assert.match(rules,/d\.providerId != 'ADMIN1' \|\| \(adminTestOwner\(\) && o\.uid == request\.auth\.uid/);
+ assert.match(rules,/d\.get\('prefHelper',''\) != 'ADMIN1' \|\| adminTestOwner\(\)/);
+ assert.match(rules,/adminTestProfile\(id, request\.resource\.data\)/);
+ console.log('PASS: owner-only provisioning, role switch, preference, assignment, idempotence, customer/other admin denial, and rule guards');
+})().catch(e=>{console.error(e);process.exitCode=1});

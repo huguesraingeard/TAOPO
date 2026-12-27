@@ -15,7 +15,7 @@ const seriesTag=b=>b.seriesId?`<span class="rtag">🔁 ${freqLbl(b.freq)} · ${t
 const prefTag=b=>b.prefHelper?`<span class="ptag">⭐ ${t('Wants','Gusto si')} ${e(b.prefHelperName||'')}</span>`:'';
 
 /* helpers this customer has had before, newest first */
-function myHelpers(){const m=new Map();data.bookings.filter(b=>b.uid===user?.uid&&b.providerId&&b.providerName&&['completed','in_progress','confirmed'].includes(b.status)).sort((a,c)=>c.updatedAt-a.updatedAt).forEach(b=>{if(!m.has(b.providerId))m.set(b.providerId,{id:b.providerId,name:b.providerName})});return[...m.values()].slice(0,8)}
+function myHelpers(){const m=new Map();const test=myTestProvider();if(test&&test.active&&test.verified&&!test.blocked)m.set(test.id,{id:test.id,name:test.name});data.bookings.filter(b=>b.uid===user?.uid&&b.providerId&&b.providerName&&['completed','in_progress','confirmed'].includes(b.status)).sort((a,c)=>c.updatedAt-a.updatedAt).forEach(b=>{if(!m.has(b.providerId)&&(b.providerId!==ADMIN_TEST_ID||adminTestOwner()))m.set(b.providerId,{id:b.providerId,name:b.providerName})});return[...m.values()].slice(0,8)}
 
 function repeatBox(s){if(!canRepeat(s)||draft.rush)return'';const f=draft.freq||'once',n=draft.visits||4;
   const dates=draft.date&&f!=='once'?seriesDates(draft.date,f,n):[];
@@ -61,7 +61,7 @@ function seriesAdmin(b){if(!b.seriesId&&!b.prefHelper)return'';const up=upcoming
   ${b.prefHelper?`<p>⭐ ${t('Customer wants','Gusto ng customer si')} <b>${e(b.prefHelperName)}</b>${pv?'':` · <span class="red">${t('no longer active','hindi na aktibo')}</span>`}</p>`:''}
   ${pv&&b.seriesId&&unassigned?`<button class="btn sm" data-act="assignall" data-id="${e(b.id)}" data-v="${e(pv.id)}">${t('Assign','Italaga si')} ${e(pv.name.split(' ')[0])} ${t('to all','sa lahat ng')} ${up.length} ${t('upcoming visits','paparating na bisita')}</button>`:''}</div>`}
 async function assignSeries(id,pid,quiet){const b=data.bookings.find(x=>x.id===id),pv=data.providers.find(p=>p.id===pid);if(!b||!pv||busy)return 0;
-  const L=upcomingIn(b).filter(x=>x.providerId!==pid);let n=0,skip=0;busy=true;
+  const L=upcomingIn(b).filter(x=>x.providerId!==pid&&canAssignProvider(pv,x));let n=0,skip=0;busy=true;
   try{for(const x of L){if(['day','hours'].includes(offAt(pv,x.date,x.time))||pv.blocked||pv.removed){skip++;continue}
       await txUpdate('bookings',x,advance(x,{providerId:pv.id,providerUid:pv.uid||'',providerName:pv.name,helperResp:'pending',helperNote:''}));n++}
     if(!quiet)toast(`${pv.name}: ${n} ${t('visits assigned','bisita ang naitalaga')}${skip?` · ${skip} ${t('skipped (day off)','nilaktawan (day off)')}`:''}`)}catch(err){toast(safeError(err))}finally{busy=false;if(!quiet){closeD();render()}}return n}

@@ -9,6 +9,13 @@ service cloud.firestore {
           && (request.auth.token.taopoAdmin == true
               || (request.auth.token.email is string && request.auth.token.email.lower() in ['hugues.raingeard@gmail.com']));
       }
+      // ADMIN1 is reserved to the verified Tao Po owner, including on direct API requests.
+      function adminTestOwner() {
+        return admin() && request.auth.token.email is string && request.auth.token.email.lower() == 'hugues.raingeard@gmail.com';
+      }
+      function adminTestProfile(id, d) {
+        return id != 'ADMIN1' || (adminTestOwner() && d.uid == request.auth.uid && d.name == 'ADMIN1' && d.kind == 'individual');
+      }
       function str(v, n) { return v is string && v.size() <= n; }
       function amount(v) { return v is int && v >= 0 && v <= 1000000; }
       function nowOk(ms) { return ms is int && ms >= request.time.toMillis()-300000 && ms <= request.time.toMillis()+300000; }
@@ -49,9 +56,9 @@ service cloud.firestore {
       }
       match /providers/{id} {
         allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
-        allow update: if signedIn() && resource.data.get('uid','') == request.auth.uid && helperEdit(resource.data, request.resource.data);
+        allow update: if signedIn() && resource.data.get('uid','') == request.auth.uid && adminTestProfile(id, request.resource.data) && helperEdit(resource.data, request.resource.data);
         // an approved applicant can switch on their own dashboard (doc id == their uid, copied from their approved application)
-        allow create: if signedIn() && id == request.auth.uid
+        allow create: if signedIn() && id != 'ADMIN1' && id == request.auth.uid
           && exists(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid))
           && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.status == 'approved'
           && get(/databases/$(database)/documents/taopo_v3/app/applications/$(request.auth.uid)).data.uid == request.auth.uid
@@ -66,7 +73,8 @@ service cloud.firestore {
           && hour(request.resource.data.from) && hour(request.resource.data.to)
           && request.resource.data.rush is bool
           && str(request.resource.data.get('photo',''),60000) && str(request.resource.data.get('payout',''),20) && str(request.resource.data.get('payoutAcct',''),40);
-        allow create, update: if admin()
+        allow create, update: if admin() && adminTestProfile(id, request.resource.data)
+          && (id != 'ADMIN1' || resource == null || resource.data.uid == request.auth.uid)
           && request.resource.data.keys().hasOnly(['id','name','phone','skills','areas','days','from','to','rush','kind','emp','role','rolePref','salary','empNo','hired','tin','sss','phic','hdmf','addr','photo','uid','payout','payoutAcct','active','verified','off','offHrs','blocked','blockNote','removed'])
           && (!('salary' in request.resource.data) || (request.resource.data.salary is int && request.resource.data.salary >= 0 && request.resource.data.salary <= 10000000))
           && request.resource.data.get('emp','freelance') in ['employee','freelance']
@@ -350,6 +358,7 @@ service cloud.firestore {
           && d.get('freq','once') in ['once','weekly','biweekly'] && d.get('seriesN',1) is int && d.get('seriesN',1) >= 1 && d.get('seriesN',1) <= 12
           && d.get('seriesIdx',1) is int && d.get('seriesIdx',1) >= 1 && d.get('seriesIdx',1) <= d.get('seriesN',1)
           && str(d.get('seriesId',''),40) && str(d.get('prefHelper',''),64) && str(d.get('prefHelperName',''),100)
+          && (d.get('prefHelper','') != 'ADMIN1' || adminTestOwner())
           && (!('wk' in d) || (d.wk is string && d.wkEnd is string && d.wk <= d.date && d.date <= d.wkEnd))
           && str(d.get('forMember',''),64)
           && (d.get('forMember','') == '' || get(/databases/$(database)/documents/taopo_v3/app/kaanak/$(d.forMember)).data.uid == request.auth.uid)
@@ -397,6 +406,7 @@ service cloud.firestore {
               && d.area in areas() && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7 && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100)))
           && validTransition(o.status, d.status) && str(d.providerId,100) && str(d.providerName,100)
           && (d.providerId == '' || d.providerId == o.providerId || providerOK(d.providerId))
+          && (d.providerId != 'ADMIN1' || (adminTestOwner() && o.uid == request.auth.uid && providerUidOf('ADMIN1') == request.auth.uid))
           && d.get('providerUid','') == (d.providerId == '' ? '' : providerUidOf(d.providerId))
           && (d.providerId == o.providerId || !(d.get('helperResp','') in ['accepted','declined']))
           && str(d.get('helperNote',''),200)
