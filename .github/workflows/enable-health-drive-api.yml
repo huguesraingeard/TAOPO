@@ -1,0 +1,47 @@
+name: Enable Drive API for health monitoring
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/enable-health-drive-api.yml"]
+permissions:
+  contents: read
+jobs:
+  enable:
+    if: github.repository == 'huguesraingeard/TAOPO'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Enable only Google Drive API for existing TAO PO project
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          npm install --no-save --silent google-auth-library@9
+          node --input-type=module <<'NODE'
+          import { JWT } from 'google-auth-library';
+          try {
+            const sa = JSON.parse(process.env.SA);
+            if (sa.project_id !== 'tao-po-6dcd8') throw Error('Project mismatch');
+            const jwt = new JWT({email:sa.client_email,key:sa.private_key,scopes:['https://www.googleapis.com/auth/cloud-platform']});
+            const {token} = await jwt.getAccessToken();
+            const headers = {Authorization:'Bearer '+token,'Content-Type':'application/json'};
+            const endpoint = 'https://serviceusage.googleapis.com/v1/projects/224772714480/services/drive.googleapis.com';
+            const response = await fetch(endpoint+':enable',{method:'POST',headers,body:'{}'});
+            if (!response.ok) {
+              console.log('Service Usage enable denied or unavailable (HTTP '+response.status+'). No permissions or billing settings changed.');
+              process.exitCode=1;
+            } else {
+              const operation=await response.json();
+              if (operation.done && !operation.error) console.log('Drive API enabled.');
+              else {
+                for(let i=0;i<20;i++){
+                  await new Promise(r=>setTimeout(r,3000));
+                  const p=await fetch(endpoint,{headers});
+                  if(p.ok && (await p.json()).state==='ENABLED'){console.log('Drive API enabled.');process.exit(0);}
+                }
+                console.log('Enable accepted; propagation not yet verified.');process.exitCode=1;
+              }
+            }
+          } catch {console.log('API enablement could not be completed.');process.exitCode=1;}
+          NODE
