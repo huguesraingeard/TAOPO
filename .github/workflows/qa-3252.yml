@@ -1,0 +1,20 @@
+name: Isolated QA of booking and transport rules
+on:
+  push:
+    branches: ["qa/taopo-3252"]
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - name: Install test tools (no production credentials)
+        run: npm install --no-save --silent firebase@11 @firebase/rules-unit-testing@4 firebase-tools@14
+      - name: Test synthetic isolated Firestore data only
+        run: npx firebase emulators:exec --only firestore --project demo-taopo-transport 'node tests/transport.rules.cjs && node tests/relocation.rules.cjs && node tests/logistics.rules.cjs && node tests/staff-photo.rules.cjs'
