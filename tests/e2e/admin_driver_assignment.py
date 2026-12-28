@@ -70,11 +70,20 @@ async def main():
         assert saved['taopo_v3/app/bookings']['other-test']==alt
         await p.get_by_role('button',name='Driver view · ADMIN1').click()
         await p.get_by_text('Private driver preview').wait_for()
-        assert await p.get_by_text('Test massage',exact=False).is_visible()
-        assert await p.get_by_text('Test destination',exact=False).is_visible()
+        assert await p.locator('[data-driver-route-map]').is_visible()
+        assert await p.get_by_text('Test massage',exact=False).first.is_visible()
+        assert await p.get_by_text('Test destination',exact=False).first.is_visible()
         assert await p.get_by_text('Example stops are shown today',exact=False).count()==0
         assert await p.get_by_text('Other booking',exact=False).count()==0
-        assert await p.locator('.route-stop').count()==1
+        assert await p.locator('.route-stop').count()==2
+        assert await p.get_by_text('Bring helper',exact=False).is_visible()
+        assert await p.get_by_text('Collect helper & return to base',exact=False).is_visible()
+        assert await p.get_by_role('link',name='Map: base → job').is_visible()
+        assert await p.get_by_role('link',name='Map: job → base').is_visible()
+        await p.locator('[data-route-nav="1"]').click()
+        assert await p.get_by_text('No stops scheduled').is_visible()
+        await p.locator('[data-route-nav="0"]').click()
+        assert await p.locator('.route-stop').count()==2
         assert not [x for x in errs if 'pageerror' in x],errs
         await browser.close()
         print('PASS: private ADMIN1 manual assignment in real Console, no default selection or provider record, actual route in driver preview, unrelated booking excluded')

@@ -23,14 +23,14 @@ async def main():
         await p.wait_for_url('**/#driver-preview')
         await p.get_by_text('Private driver preview').wait_for()
         assert await p.get_by_text('Driver itinerary',exact=True).is_visible()
-        assert await p.locator('.route-stop').count()==2
-        assert await p.get_by_text('Example stops are shown today',exact=False).is_visible()
-        assert await p.get_by_role('link',name='Open route in Google Maps').is_visible()
-        assert await p.locator('[data-driver-done]').first.is_disabled()
+        assert await p.locator('.route-stop').count()==0
+        assert await p.get_by_text('No stops scheduled').is_visible()
+        assert await p.get_by_role('link',name='Open base in Google Maps').is_visible()
+        assert await p.locator('[data-driver-done]').count()==0
         await p.locator('[data-route-nav="1"]').click()
         assert await p.get_by_text('No stops scheduled').is_visible()
         await p.locator('[data-route-nav="0"]').click()
-        assert await p.locator('.route-stop').count()==2
+        assert await p.locator('.route-stop').count()==0
         await p.locator('#bottom [data-id="avail"]').click()
         assert await p.get_by_text('Your weekly hours').is_visible()
         assert await p.get_by_role('button',name='Request time off').is_disabled()
@@ -70,5 +70,5 @@ async def main():
         await z.locator('#bottom [data-id="avail"]').click()
         assert await z.get_by_text('Your weekly hours').is_visible()
         await browser.close()
-        print('PASS: direct ADMIN1 driver entry, simulator-only sample stops, route/calendar, real driver tabs, read-only controls, no writes, Console return, non-owner rejection')
+        print('PASS: direct ADMIN1 driver entry, no fabricated stops, route/calendar, real driver tabs, read-only controls, no writes, Console return, non-owner rejection')
 if __name__=='__main__': asyncio.run(main())

@@ -29,6 +29,10 @@ run('db=fakeDb;user={uid:"c",email:"c@example.com",emailVerified:true};data.prof
  assert.equal(run('relocationEligible(orig[0],initial,"c")'),true);
  assert.equal(run('relocationEligible({...orig[0],location:null,floor:"",unitNumber:"",landmark:""},initial,"c")'),true);
  assert.equal(run('relocationEligible({...orig[0],unitNumber:"999"},initial,"c")'),false);
+ assert.equal(run('relocationEligible({...orig[0],address:"stale",addressSource:"profile"},initial,"c")'),true);
+ assert.equal(run('relocationEligible({...orig[0],addressSource:"alternate"},initial,"c")'),false);
+ assert.equal(run('bookingAddressSource(orig[0],initial)'),"profile");
+ assert.equal(run('bookingAddressSource(orig[3],initial)'),"alternate");
  for(const i of [2,3,4,5,6,7,8,9])assert.equal(run('relocationEligible(orig['+i+'],initial,"c")'),false);
  // Exercise the actual profile submit entry point, including a partial outage.
  await run('saveProfile({})');
@@ -48,5 +52,18 @@ run('db=fakeDb;user={uid:"c",email:"c@example.com",emailVerified:true};data.prof
  await run('useSavedAddress("alternate")');
  assert.equal(docs.get('bookings/alternate').status,'requested');
  assert.equal(docs.get('bookings/alternate').address,next.address);
+ assert.equal(docs.get('bookings/alternate').addressSource,'profile');
+ // Recovery with no previous-address marker: earlier version had moved this visit
+ // once but skipped a later relocation because its stored text/pin was stale.
+ const linked=booking('stale-linked',{address:'Older address',location:null,history:[{status:'requested',at:Date.now()-3000,reason:'location_changed'}]});
+ const intentional=booking('intentional',{addressSource:'alternate'});
+ docs.set('bookings/stale-linked',linked);docs.set('bookings/intentional',intentional);
+ ctx.savedProfile=docs.get('profiles/c');
+ assert.equal(await run('finishProfileRelocation(savedProfile)'),1);
+ assert.equal(docs.get('bookings/stale-linked').address,next.address);
+ assert.deepEqual(docs.get('bookings/stale-linked').location,next.location);
+ assert.equal(docs.get('bookings/stale-linked').status,'requested');
+ assert.equal(docs.get('bookings/stale-linked').addressSource,'profile');
+ assert.deepEqual(docs.get('bookings/intentional'),intentional);
  console.log('PASS: profile form propagation, atomic booking and driver stop, interrupted retry, exclusion rules, payment and history preservation, stale transport costs, alternate checkout');
 })().catch(e=>{console.error(e);process.exitCode=1});

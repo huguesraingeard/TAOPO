@@ -283,3 +283,5 @@ body[data-route=admin] .ops-topbar{background:#fff;border-color:var(--ops-line);
 .ops-dialog.ops-booking-dialog{width:min(1080px,96vw)}
 @media(min-width:900px){.ops-booking-dialog .dbody>.rev{grid-template-columns:90px minmax(0,1fr) 86px minmax(0,1fr);column-gap:12px;row-gap:9px}}
 @media(max-width:750px){.ops-signout span{display:inline}.ops-signout .ic{display:none}.ops-signout{padding:7px;min-height:34px}.ops-admin-badge{display:none}.ops-top-inner{gap:7px}}
+
+.driver-route-map{height:290px;min-height:220px;border-radius:12px;overflow:hidden;background:#e7eef3;isolation:isolate;z-index:1;margin:8px 0}.route-map-card h3{margin-bottom:6px}.route-map-card .hint{margin-bottom:6px}@media(max-width:480px){.driver-route-map{height:250px}}

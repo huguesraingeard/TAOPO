@@ -28,6 +28,7 @@ async def main():
       await p.goto(URL+'#admin')
       await p.locator('.ops-kpi-grid').wait_for()
       assert await p.locator('.ops-navitem').count()==12
+      assert await p.locator('.ops-nav-group:has(.ops-navitem[data-id=drivers]) .ops-nav-label').text_content()=='People & support'
       assert await p.locator('.ops-kpi').count()==8
       assert await p.get_by_role('button',name='Driver view · ADMIN1').is_visible()
       assert await p.get_by_role('button',name='Helper view · ADMIN1').is_visible()

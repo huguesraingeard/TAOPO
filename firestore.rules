@@ -406,13 +406,15 @@ service cloud.firestore {
       // ---- bookings
       function validCreate(d, id) {
         let s = serviceDoc(d.serviceId);
-        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','payRef','payOk','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember','couponCode','couponUse','discount','freq','seriesId','seriesIdx','seriesN','prefHelper','prefHelperName','wk','wkEnd','location','floor','unitNumber'])
+        return d.keys().hasOnly(['id','uid','serviceId','serviceName','cat','unit','qty','helpers','rush','sel','extra','estimate','rushFee','total','area','date','time','name','phone','address','landmark','notes','method','payRef','payOk','status','paymentStatus','paidAmount','providerId','providerUid','providerName','helperResp','helperNote','finalAmount','rating','review','createdAt','updatedAt','history','forMember','couponCode','couponUse','discount','freq','seriesId','seriesIdx','seriesN','prefHelper','prefHelperName','wk','wkEnd','location','floor','unitNumber','addressSource'])
           && d.id == id && d.uid == request.auth.uid
           && d.get('freq','once') in ['once','weekly','biweekly'] && d.get('seriesN',1) is int && d.get('seriesN',1) >= 1 && d.get('seriesN',1) <= 12
           && d.get('seriesIdx',1) is int && d.get('seriesIdx',1) >= 1 && d.get('seriesIdx',1) <= d.get('seriesN',1)
           && str(d.get('seriesId',''),40) && str(d.get('prefHelper',''),64) && str(d.get('prefHelperName',''),100)
           && (d.get('prefHelper','') != 'ADMIN1' || adminTestOwner())
           && (!('wk' in d) || (d.wk is string && d.wkEnd is string && d.wk <= d.date && d.date <= d.wkEnd))
+          && d.get('addressSource','') in ['','profile','alternate']
+          && (d.get('addressSource','') != 'profile' || d.get('forMember','') == '')
           && str(d.get('forMember',''),64)
           && (d.get('forMember','') == '' || get(/databases/$(database)/documents/taopo_v3/app/kaanak/$(d.forMember)).data.uid == request.auth.uid)
           && s.active == true && d.serviceName == s.name && d.cat == s.cat && d.unit == s.unit
@@ -462,7 +464,7 @@ service cloud.firestore {
               && d.area in areas() && str(d.name,100) && d.name.size() > 0 && str(d.phone,24) && d.phone.size() >= 7 && str(d.address,250) && d.address.size() > 0 && str(d.landmark,100)))
           && validTransition(o.status, d.status) && str(d.providerId,100) && str(d.providerName,100)
           && (d.providerId == '' || d.providerId == o.providerId || providerOK(d.providerId))
-          && (d.providerId == '' || d.providerId == o.providerId || d.status == 'cancelled' || allocatedTransport(d))
+          && (d.providerId == '' || d.status == 'cancelled' || (d.providerId == o.providerId && (d.date == o.date || !pastTransportDate(o) || pastTransportDate(d))) || newTransportOrHistorical(o,d))
           && (d.providerId != 'ADMIN1' || (adminTestOwner() && o.uid == request.auth.uid && providerUidOf('ADMIN1') == request.auth.uid))
           && d.get('providerUid','') == (d.providerId == '' ? '' : providerUidOf(d.providerId))
           && (d.providerId == o.providerId || !(d.get('helperResp','') in ['accepted','declined']))
@@ -530,7 +532,8 @@ service cloud.firestore {
         let stopPath = /databases/$(database)/documents/taopo_v3/app/driverStops/$(o.id);
         return o.uid == request.auth.uid && o.get('forMember','') == '' && o.status in ['requested','confirmed'] && scheduledFuture(o)
           && requiredPin(p) && sameAddress(d,p) && !sameAddress(o,p)
-          && d.diff(o).affectedKeys().hasOnly(['address','area','landmark','floor','unitNumber','location','status','providerId','providerUid','providerName','helperResp','helperNote','updatedAt','history'])
+          && d.diff(o).affectedKeys().hasOnly(['address','area','landmark','floor','unitNumber','location','status','providerId','providerUid','providerName','helperResp','helperNote','updatedAt','history','addressSource'])
+          && d.get('addressSource','') in ['','profile']
           && d.status == 'requested' && d.providerId == '' && d.providerUid == '' && d.providerName == ''
           && d.get('helperResp','') == '' && d.get('helperNote','') == ''
           && d.updatedAt is int && d.updatedAt > o.updatedAt && nowOk(d.updatedAt)
@@ -568,15 +571,16 @@ service cloud.firestore {
       }
       function stopData(d,id) {
         let b = getAfter(/databases/$(database)/documents/taopo_v3/app/bookings/$(id)).data;
-        return d.keys().hasOnly(['id','driverId','driverUid','date','time','serviceName','helperName','address','area','location','floor','unitNumber','status','done','doneAt'])
-          && d.keys().hasAll(['id','driverId','driverUid','date','time','serviceName','helperName','address','area','location','status','done','doneAt'])
+        return d.keys().hasOnly(['id','driverId','driverUid','date','time','serviceName','helperName','address','area','location','floor','unitNumber','status','done','doneAt','schedule','pickedUpAt'])
           && d.id == id && str(d.driverId,100) && str(d.driverUid,128) && d.driverUid != ''
           && (d.driverId != 'ADMIN1-DRIVER' || d.driverUid == b.uid)
           && b.providerId != '' && b.providerName != '' && b.status in ['requested','confirmed','in_progress','completed'] && b.get('helperResp','') != 'declined'
           && d.date == b.date && d.time == b.time && d.serviceName == b.serviceName && d.helperName == b.providerName
           && d.address == b.address && d.get('floor','') == b.get('floor','') && d.get('unitNumber','') == b.get('unitNumber','') && detailOK(d) && d.area == b.area && d.location == b.get('location',null)
           && d.status == b.status && pinOK(d) && d.done is bool && d.doneAt is int
-          && (d.done ? d.doneAt > 0 : d.doneAt == 0);
+          && (d.done ? d.doneAt > 0 : d.doneAt == 0)
+          && (!('schedule' in d) || d.schedule == {'serviceId':b.get('serviceId',''),'qty':b.get('qty',0),'unit':b.get('unit',''),'checkInAt':b.get('checkInAt',0),'checkOutAt':b.get('checkOutAt',0)})
+          && d.get('pickedUpAt',0) is int && d.get('pickedUpAt',0) >= 0 && (d.get('pickedUpAt',0) == 0 || d.status == 'completed');
       }
       function routeSync(o,d,id) {
         let path = /databases/$(database)/documents/taopo_v3/app/bookings/$(id);
@@ -584,7 +588,8 @@ service cloud.firestore {
         let next = getAfter(path).data;
         let changed = next.diff(old).affectedKeys();
         return stopBookingParty(id) && d.driverId == o.driverId && d.driverUid == o.driverUid
-          && changed.hasAny(['date','time','address','floor','unitNumber','area','location','providerName','status','serviceName','providerId','helperResp'])
+          && changed.hasAny(['date','time','address','floor','unitNumber','area','location','providerName','status','serviceName','providerId','helperResp','checkInAt','checkOutAt','qty','unit','serviceId'])
+          && (d.get('pickedUpAt',0) == o.get('pickedUpAt',0) || (d.get('pickedUpAt',0) == 0 && changed.hasAny(['date','time','address','floor','unitNumber','area','location','providerName'])))
           && (d.done == o.done && d.doneAt == o.doneAt || (d.done == false && d.doneAt == 0
             && changed.hasAny(['date','time','address','floor','unitNumber','area','location','providerName'])))
           && stopData(d,id);
@@ -592,6 +597,10 @@ service cloud.firestore {
       function routeDropOff(o,d) {
         return stopDriver(o) && o.status in ['confirmed','in_progress'] && d.diff(o).affectedKeys().hasOnly(['done','doneAt'])
           && d.done is bool && d.doneAt is int && (d.done ? nowOk(d.doneAt) : d.doneAt == 0);
+      }
+      function routePickup(o,d) {
+        return stopDriver(o) && o.status == 'completed' && d.diff(o).affectedKeys().hasOnly(['pickedUpAt'])
+          && d.pickedUpAt is int && (d.pickedUpAt == 0 || nowOk(d.pickedUpAt));
       }
       function noLongerDispatchable(id) {
         let b=getAfter(/databases/$(database)/documents/taopo_v3/app/bookings/$(id)).data;
@@ -608,7 +617,8 @@ service cloud.firestore {
             || (request.resource.data.status in ['requested','confirmed','in_progress','completed'] && request.resource.data.done == false
               && dispatchDriverReady(request.resource.data.driverId,request.resource.data.driverUid,request.resource.data.driverUid))))
           || routeSync(resource.data,request.resource.data,id)
-          || routeDropOff(resource.data,request.resource.data);
+          || routeDropOff(resource.data,request.resource.data)
+          || routePickup(resource.data,request.resource.data);
         allow delete: if admin() || (stopBookingParty(id) && noLongerDispatchable(id));
       }
 
@@ -632,13 +642,26 @@ service cloud.firestore {
           ? (existsAfter(stopPath) && transportStopMatches(p,b,getAfter(stopPath).data))
           : !existsAfter(stopPath);
       }
+      // Manila calendar day, evaluated by server time. A recent actual check-in is
+      // still active work, even if the original appointment date is yesterday.
+      function pastTransportDate(b) {
+        let parts = b.date.split('-');
+        return b.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && timestamp.date(int(parts[0]),int(parts[1]),int(parts[2])) + duration.value(16,'h') <= request.time
+          && !(b.status == 'in_progress' && b.get('checkInAt',0) > request.time.toMillis()-86400000);
+      }
+      function newTransportOrHistorical(o,d) {
+        let path = /databases/$(database)/documents/taopo_v3/app/transportPlans/$(d.id);
+        return existsAfter(path) ? allocatedTransport(d)
+          : (pastTransportDate(o) && pastTransportDate(d)
+            && !existsAfter(/databases/$(database)/documents/taopo_v3/app/driverStops/$(d.id)));
+      }
       function allocatedTransport(b) {
         let p = getAfter(/databases/$(database)/documents/taopo_v3/app/transportPlans/$(b.id)).data;
         return transportMatches(p,b) && transportDriverMatches(p,b.id,b);
       }
       function transportShape(d,id) {
         return d.keys().hasOnly(['id','providerId','date','time','address','area','location','mode','driverId','kmOut','kmBack','minOut','minBack','estimateOut','estimateBack','quoteOut','quoteBack','actualOut','actualBack','updatedAt'])
-          && d.keys().hasAll(['id','providerId','date','time','address','area','location','mode','driverId','kmOut','kmBack','minOut','minBack','estimateOut','estimateBack','quoteOut','quoteBack','actualOut','actualBack','updatedAt'])
           && d.id == id && str(d.providerId,100) && d.providerId != '' && str(d.date,10) && str(d.time,5)
           && str(d.address,250) && d.area in areas() && pinOK(d) && nowOk(d.updatedAt)
           && d.mode in ['driver','grab'] && str(d.driverId,100)

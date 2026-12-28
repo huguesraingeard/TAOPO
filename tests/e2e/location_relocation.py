@@ -19,6 +19,10 @@ async def main():
         await p.goto(URL+'#account');await p.locator('[data-act=at][data-id=profile]').click()
         f=p.locator('form[data-form=profile]')
         await f.locator('[name=address]').wait_for()
+        assert await p.locator('#bottom a[href="#helper"]').count()==0
+        assert await p.locator('#header a[href="#helper"]').count()==0
+        assert await p.locator('footer a[href="#helper"]').count()==0
+        assert await p.get_by_role('link',name='Earn with Tao Po').count()==0
         assert await f.locator('[name=address]').input_value()=='Old home'
         await f.locator('[name=area]').select_option('Taguig')
         assert await f.locator('[name=pinConfirmed]').count()==0
@@ -42,7 +46,7 @@ async def main():
         assert await p.get_by_text('New home, Floor 4 · Unit 401, Taguig',exact=False).is_visible()
         saved=json.loads(await p.evaluate("localStorage.getItem('mock.db')"))
         b=saved['taopo_v3/app/bookings']['b1']
-        assert b['status']=='requested' and b['providerUid']=='' and b['location']=={'lat':14.54,'lng':121.05}
+        assert b['addressSource']=='profile' and b['status']=='requested' and b['providerUid']=='' and b['location']=={'lat':14.54,'lng':121.05}
         assert b['paymentStatus']=='paid' and b['paidAmount']==500 and b['payOk']
         assert saved['taopo_v3/app/bookings']['b2']==alt
         assert 'b1' not in saved['taopo_v3/app/driverStops']
