@@ -23,7 +23,7 @@ const fakeDb={collection:()=>({doc:()=>({collection})}),runTransaction:async cal
  for(const [key,value] of writes)if(value===null)docs.delete(key);else docs.set(key,value);return result;
 }};
 ctx.fakeDb=fakeDb;ctx.orig=original;ctx.initial=profile;ctx.target=next;
-ctx.FormData=class{constructor(){return Object.entries({...next,name:'Customer',phone:'09123456789',pinLat:String(next.location.lat),pinLng:String(next.location.lng),pinConfirmed:'yes'})}};
+ctx.FormData=class{constructor(){return Object.entries({...next,name:'Customer',phone:'09123456789',pinLat:String(next.location.lat),pinLng:String(next.location.lng)})}};
 run('db=fakeDb;user={uid:"c",email:"c@example.com",emailVerified:true};data.profiles=[initial];data.bookings=orig;ready=true;let notice="";ferr=x=>{notice=x};toast=x=>{notice=x};render=()=>{}');
 (async()=>{
  assert.equal(run('relocationEligible(orig[0],initial,"c")'),true);

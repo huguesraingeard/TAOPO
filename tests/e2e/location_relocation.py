@@ -21,12 +21,20 @@ async def main():
         await f.locator('[name=address]').wait_for()
         assert await f.locator('[name=address]').input_value()=='Old home'
         await f.locator('[name=area]').select_option('Taguig')
-        await p.evaluate("async()=>await choosePickerPin(document.querySelector('form[data-form=profile] [data-pin-picker]'),{lat:14.54,lng:121.05})")
+        assert await f.locator('[name=pinConfirmed]').count()==0
+        await f.locator('[data-pin-action=open]').click()
+        await f.locator('[data-pin-map]').wait_for()
+        await p.evaluate("()=>activePinMap.map.fire('click',{latlng:{lat:14.54,lng:121.05}})")
+        await p.wait_for_function("document.querySelector('form[data-form=profile] [name=address]').value==='Lawton Avenue'")
+        assert await f.locator('.booking-pin-label').is_visible()
+        assert await f.locator('[name=pinLat]').input_value()=='14.54'
+        assert 'Nearest mapped street' in await f.locator('[data-pin-lookup]').inner_text()
         await f.locator('[name=address]').fill('New home')
         await f.locator('[name=landmark]').fill('Gate')
         await f.locator('[name=floor]').fill('4')
         await f.locator('[name=unitNumber]').fill('401')
-        await f.locator('[name=pinConfirmed]').check()
+        assert await f.locator('[name=pinLat]').input_value()=='14.54'
+        assert await f.locator('[name=pinLng]').input_value()=='121.05'
         await f.get_by_role('button',name='Save details').click()
         await p.get_by_text('Details saved · 1 booking(s) returned to review').wait_for()
         await p.locator('[data-act=at][data-id=up]').click()
@@ -41,5 +49,5 @@ async def main():
         assert 'previousAddress' not in saved['taopo_v3/app/profiles']['cust']
         assert not [x for x in errs if 'pageerror' in x],errs
         await browser.close()
-        print('PASS: customer profile form updates pin, address, floor and unit on future booking, reopens review, preserves paid payment, excludes alternate, clears assigned route')
+        print('PASS: actual map selection automatically fills address, permits manual corrections without confirmation, updates pin, address, floor and unit on future booking, reopens review, preserves paid payment, excludes alternate, clears assigned route')
 if __name__=='__main__':asyncio.run(main())
