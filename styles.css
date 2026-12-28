@@ -214,3 +214,10 @@ button.chip span{display:inline;border:0;background:none;padding:0;border-radius
 
 /* The employee/helper dashboard has no desktop navigation bar. Keep its own tabs visible on iPad and desktop. */
 @media(min-width:760px){body[data-route=helper]{padding-bottom:calc(64px + env(safe-area-inset-bottom))}body[data-route=helper] #bottom{display:flex;position:fixed;background:#fff;border-top:1px solid var(--line)}}
+
+/* Admin booking location review: explicit saved pin, no accidental map edits. */
+.pin-picker[data-pin-review]{border-color:#b8cec5;background:#f8fbf9}
+.pin-review-status{font-size:.9rem;line-height:1.5;font-weight:750;margin:0;color:#263c34}
+.pin-picker[data-pin-review] .pin-map{height:320px;min-height:240px}
+.pin-picker[data-pin-review] .pin-map.pin-editing{outline:2px solid #d38c43;outline-offset:2px}
+.booking-pin-label{font-weight:750;color:#9b1c1c;border:2px solid #c62828;background:#fff;opacity:1!important}

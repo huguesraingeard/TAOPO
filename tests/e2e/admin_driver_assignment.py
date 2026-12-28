@@ -7,9 +7,10 @@ OWNER='hugues.raingeard@gmail.com'
 async def main():
     now=int(time.time()*1000);date=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat()
     booking={'id':'own-test','uid':'owner','serviceId':'massage','serviceName':'Test massage','cat':'beauty','qty':1,'helpers':1,'rush':False,'date':date,'time':'10:00','name':'Test Customer','phone':'09123456789','address':'Test destination','area':'Makati','landmark':'Lobby','floor':'4','unitNumber':'401','location':{'lat':14.55,'lng':121.02},'notes':'','method':'GCash','status':'requested','paymentStatus':'paid','paidAmount':500,'payOk':True,'estimate':500,'total':500,'finalAmount':500,'providerId':'','providerName':'','providerUid':'','helperResp':'','helperNote':'','rating':None,'history':[{'status':'requested','at':now-2}],'createdAt':now-2,'updatedAt':now-1}
-    alt={**booking,'id':'other-test','uid':'different-customer','name':'Other customer','serviceName':'Other booking','address':'Private other destination'}
+    alt={**booking,'id':'other-test','uid':'different-customer','name':'Other customer','serviceName':'Other booking','address':'Private other destination','history':[{'status':'requested','at':now-2,'reason':'location_changed'}]}
     helper={'id':'ADMIN1','uid':'owner','name':'ADMIN1','phone':'0000000','skills':['beauty','clean'],'areas':['Makati'],'days':['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],'from':8,'to':19,'active':True,'verified':True,'kind':'individual','emp':'freelance','rush':True}
-    data={'taopo_v3/app/providers':{'ADMIN1':helper},'taopo_v3/app/bookings':{'own-test':booking,'other-test':alt}}
+    missing={**booking,'id':'missing-pin','name':'Missing pin customer','serviceName':'Missing pin booking','location':None,'history':[{'status':'requested','at':now-2,'reason':'location_changed'}]}
+    data={'taopo_v3/app/providers':{'ADMIN1':helper},'taopo_v3/app/bookings':{'own-test':booking,'other-test':alt,'missing-pin':missing}}
     async with async_playwright() as pw:
         browser=await pw.chromium.launch(executable_path=os.environ.get('CHROME'),args=['--no-sandbox'])
         ctx=await browser.new_context(viewport={'width':820,'height':1180},service_workers='block')
@@ -19,11 +20,40 @@ async def main():
         await p.goto(URL+'#admin')
         await p.get_by_role('button',name='Driver view · ADMIN1').wait_for()
         await p.locator('[data-act=tab][data-id=requests]').click()
+        await p.locator('[data-act=open][data-id=missing-pin]').click()
+        missing_map=p.locator('form[data-form=assign] [data-pin-review]')
+        assert await missing_map.locator('[data-pin-map]').is_visible()
+        assert 'No exact pin has been saved' in await missing_map.locator('[data-pin-status]').inner_text()
+        assert await missing_map.locator('[name=pinConfirmed]').is_disabled()
+        assert await missing_map.locator('.leaflet-tooltip').count()==0
+        assert await missing_map.locator('[data-pin-preview]').is_hidden()
+        await p.locator('dialog [data-act=close]').click()
         await p.locator('[data-act=open][data-id=other-test]').click()
         form=p.locator('form[data-form=assign]')
         assert await form.locator('option[value=ADMIN1-DRIVER]').count()==0
+        assert not await form.locator('[name=pinConfirmed]').is_checked()
+        assert await form.locator('.booking-pin-label').is_visible()
+        await form.locator('[data-pin-action=open]').click()
+        assert await form.locator('[data-pin-map]').evaluate("(el)=>el.classList.contains('pin-editing')")
+        await p.evaluate("()=>activePinMap.map.fire('click',{latlng:{lat:14.56,lng:121.03}})")
+        assert await form.locator('[name=pinLat]').input_value()=='14.56'
+        assert not await form.locator('[name=pinConfirmed]').is_checked()
         await p.locator('dialog [data-act=close]').click()
         await p.locator('[data-act=open][data-id=own-test]').click()
+        # Saved booking pin is visibly centred, labelled and not accidentally editable.
+        picker=form.locator('[data-pin-review]')
+        assert await picker.locator('[data-pin-map]').is_visible()
+        assert await picker.locator('.booking-pin-label').is_visible()
+        assert '14.550000, 121.020000' in await picker.locator('[data-pin-status]').inner_text()
+        assert '14.55%2C121.02' in await picker.locator('[data-pin-preview]').get_attribute('href')
+        assert await picker.locator('[data-pin-action=locate]').count()==0
+        coords=await p.evaluate("()=>{const p=activePinMap.marker.getLatLng();return [p.lat,p.lng]}")
+        assert coords==[14.55,121.02]
+        center=await p.evaluate("()=>{const p=activePinMap.map.getCenter();return [p.lat,p.lng]}")
+        assert all(abs(x-y)<0.0002 for x,y in zip(center,coords)), (center,coords)
+        await p.evaluate("()=>activePinMap.map.fire('click',{latlng:{lat:14.56,lng:121.03}})")
+        assert await picker.locator('[name=pinLat]').input_value()=='14.55'
+        assert not await picker.locator('[data-pin-map]').evaluate("(el)=>el.classList.contains('pin-editing')")
         # In absence of real drivers, Grab remains the default. ADMIN1 is explicitly selected.
         assert await form.locator('[name=transportMode]').input_value()=='grab'
         await form.locator('[name=providerId]').select_option('ADMIN1')
